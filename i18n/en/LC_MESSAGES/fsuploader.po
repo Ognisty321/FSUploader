@@ -1,0 +1,942 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+# Window and controls
+msgid "Kopiuj"
+msgstr "Copy"
+
+msgid "Wytnij"
+msgstr "Cut"
+
+msgid "Wklej"
+msgstr "Paste"
+
+msgid "Zaznacz wszystko"
+msgstr "Select all"
+
+msgid "Ukryj klucz"
+msgstr "Hide key"
+
+msgid "Pokaż klucz"
+msgstr "Show key"
+
+msgid "Mniej: {}"
+msgstr "Decrease: {}"
+
+msgid "Więcej: {}"
+msgstr "Increase: {}"
+
+msgid "Szczegóły: {}, {} {}"
+msgstr "Details: {}, {} {}"
+
+msgid "Plik"
+msgstr "File"
+
+msgid "Rozmiar"
+msgstr "Size"
+
+msgid "Prędkość"
+msgstr "Speed"
+
+msgid "Zostało"
+msgstr "Time left"
+
+msgid "Otwórz"
+msgstr "Open"
+
+msgid "Otwórz w przeglądarce"
+msgstr "Open in browser"
+
+msgid "Ponów"
+msgstr "Retry"
+
+msgid "Anuluj"
+msgstr "Cancel"
+
+msgid "Usuń z listy"
+msgstr "Remove from list"
+
+msgid "Plik może już być na {}. Ponowna wysyłka może utworzyć drugą kopię."
+msgstr "The file may already be on {}. Uploading it again could create a duplicate."
+
+msgid "Wyślij ponownie"
+msgstr "Upload again"
+
+msgid "Odznacz wszystkie"
+msgstr "Deselect all"
+
+msgid "Zaznacz widoczne pliki"
+msgstr "Select visible files"
+
+msgid "Hosting"
+msgstr "Host"
+
+msgid "Wysłano"
+msgstr "Uploaded"
+
+msgid "Usuwam z serwera…"
+msgstr "Deleting from server…"
+
+msgid "Opcje usuwania"
+msgstr "Removal options"
+
+msgid "Usunięcie wpisu nie usuwa pliku z serwera."
+msgstr "Removing the entry keeps the file on the server."
+
+msgid "Usuń tylko z historii"
+msgstr "Remove from history only"
+
+msgid "Po usunięciu z {} link przestanie działać."
+msgstr "Deleting the file from {} will break the link."
+
+msgid "Usuń z serwera"
+msgstr "Delete from server"
+
+msgid "Upuść tu pliki lub foldery"
+msgstr "Drop files or folders here"
+
+msgid "Wybierz pliki"
+msgstr "Choose files"
+
+msgid "Wklej ze schowka"
+msgstr "Paste from clipboard"
+
+msgid "Ze schowka wkleisz skopiowane pliki, ścieżki i zrzuty ekranu."
+msgstr "Paste files, paths or screenshots from the clipboard."
+
+msgid "Upuść kolejne pliki lub foldery"
+msgstr "Drop more files or folders"
+
+msgid "Tylko ten"
+msgstr "Only this host"
+
+msgid "Wysyłaj tylko na {}"
+msgstr "Upload only to {}"
+
+msgid "Wysyłaj na {}. Wybierz jeden lub kilka hostingów"
+msgstr "Upload to {}. Choose one or more hosts"
+
+msgid "Wysyłaj na"
+msgstr "Upload to"
+
+msgid "Wybierz jeden lub kilka hostingów"
+msgstr "Choose one or more hosts"
+
+msgid "Wybrano: {} z {}"
+msgstr "Selected: {} of {}"
+
+msgid "Gotowe"
+msgstr "Done"
+
+msgid "Wysyłaj na {}"
+msgstr "Upload to {}"
+
+msgid "brak klucza konta"
+msgstr "missing account key"
+
+msgid "Zwiń ustawienia: {}"
+msgstr "Collapse settings: {}"
+
+msgid "Pokaż ustawienia: {}"
+msgstr "Show settings: {}"
+
+msgid "Tryb wysyłania na {}"
+msgstr "Upload mode for {}"
+
+msgid "Anonimowo"
+msgstr "Anonymous"
+
+msgid "Z kontem"
+msgstr "Account"
+
+msgid "Gdzie znaleźć klucz?"
+msgstr "Where do I find my key?"
+
+msgid "Sprawdzam…"
+msgstr "Checking…"
+
+msgid "Sprawdź konto"
+msgstr "Check account"
+
+msgid "Klucz zostaje na tym komputerze i trafia tylko do {}."
+msgstr "Your key stays on this computer and is sent only to {}."
+
+msgid "Przed wysłaniem pliku nie da się go sprawdzić."
+msgstr "The key can only be checked during an upload."
+
+msgid "Postęp całej kolejki"
+msgstr "Overall queue progress"
+
+msgid "Kolejka ({})"
+msgstr "Queue ({})"
+
+msgid "Kolejka"
+msgstr "Queue"
+
+msgid "Historia"
+msgstr "History"
+
+msgid "Ustawienia"
+msgstr "Settings"
+
+msgid "Jasny motyw"
+msgstr "Light theme"
+
+msgid "Ciemny motyw"
+msgstr "Dark theme"
+
+msgid "Wybrane hostingi: {}"
+msgstr "Selected hosts: {}"
+
+msgid "Każdy plik trafi na: {}"
+msgstr "Each file will go to: {}"
+
+msgid "Od razu trafią na {}"
+msgstr "Uploads start immediately on {}"
+
+msgid "Linki"
+msgstr "Links"
+
+msgid "{} z {}"
+msgstr "{} of {}"
+
+msgid "Pozostało"
+msgstr "Time left"
+
+msgid "Limit"
+msgstr "Limit"
+
+msgid "Problemy"
+msgstr "Issues"
+
+msgid "Pominięto"
+msgstr "Skipped"
+
+msgid "Anulowano"
+msgstr "Cancelled"
+
+msgid "Anuluj wszystkie"
+msgstr "Cancel all"
+
+msgid "Wyczyść zakończone"
+msgstr "Clear finished"
+
+msgid "Kopiuj link"
+msgstr "Copy link"
+
+msgid "Kopiuj linki ({})"
+msgstr "Copy links ({})"
+
+msgid "Historia jest pusta"
+msgstr "No uploads yet"
+
+msgid "Każdy wysłany plik zostawia tu swój link, także po zamknięciu programu."
+msgstr "Links to uploaded files stay here even after you close the app."
+
+msgid "Przejdź do kolejki"
+msgstr "Go to queue"
+
+msgid "Szukaj w historii"
+msgstr "Search history"
+
+msgid "Nazwa, link lub hosting (Ctrl+F)"
+msgstr "Name, link or host (Ctrl+F)"
+
+msgid "Filtruj historię według hostingu"
+msgstr "Filter history by host"
+
+msgid "Odznacz"
+msgstr "Deselect"
+
+msgid "Wyczyść filtry"
+msgstr "Clear filters"
+
+msgid "Usuń wpisy ({})?"
+msgstr "Remove entries ({})?"
+
+msgid "Wyczyść historię"
+msgstr "Clear history"
+
+msgid "Kopiuj wybrane ({})"
+msgstr "Copy selected ({})"
+
+msgid "Kopiuj wyniki ({})"
+msgstr "Copy results ({})"
+
+msgid "Kopiuj wszystkie"
+msgstr "Copy all"
+
+msgid "Brak pasujących plików"
+msgstr "No matching files"
+
+msgid "Zmień hosting lub wpisz inną nazwę albo fragment linku."
+msgstr "Try a different host, file name or part of a link."
+
+msgid "Ogólne"
+msgstr "General"
+
+msgid "Język"
+msgstr "Language"
+
+msgid "W trybie automatycznym: {}"
+msgstr "Automatic selection: {}"
+
+msgid "Automatyczny"
+msgstr "Automatic"
+
+msgid "polski"
+msgstr "Polish"
+
+msgid "angielski"
+msgstr "English"
+
+msgid "Jednoczesne wysyłki"
+msgstr "Simultaneous uploads"
+
+msgid "Łącznie do {} wysyłek na wybrane hostingi."
+msgstr "Up to {} uploads across the selected hosts."
+
+msgid "Maksymalnie {} na {}."
+msgstr "Up to {} on {}."
+
+msgid "jednoczesne wysyłki"
+msgstr "simultaneous uploads"
+
+msgid "Limit prędkości"
+msgstr "Speed limit"
+
+msgid "Łączna prędkość wysyłania wszystkich plików."
+msgstr "Applies to all uploads combined."
+
+msgid "Format kopiowanych linków"
+msgstr "Copied link format"
+
+msgid "Kopiuj linki po zakończeniu"
+msgstr "Copy links when the queue finishes"
+
+msgid "Tylko linki ze zgodnym rozmiarem lub sumą kontrolną."
+msgstr "Only links with a matching file size or checksum."
+
+msgid "Hostingi i konta"
+msgstr "Hosts and accounts"
+
+msgid "Upuść, aby dodać do kolejki"
+msgstr "Drop to add to the queue"
+
+# Queue, history and notifications
+msgid "W kolejce"
+msgstr "Queued"
+
+msgid "Wysyłanie"
+msgstr "Uploading"
+
+msgid "Sprawdzam SHA-256"
+msgstr "Checking SHA-256"
+
+msgid "Czekam na potwierdzenie…"
+msgstr "Waiting for confirmation…"
+
+msgid "Wysyłanie · próba {} z {}"
+msgstr "Uploading · attempt {} of {}"
+
+msgid "Ponawiam za {} ({}/{})"
+msgstr "Retrying in {} ({}/{})"
+
+msgid "Nie zweryfikowano"
+msgstr "Unverified"
+
+msgid "Rozmiar zgodny"
+msgstr "Size matches"
+
+msgid "MD5 zgodne"
+msgstr "MD5 matches"
+
+msgid "SHA-256 zgodne"
+msgstr "SHA-256 matches"
+
+msgid "Wszystkie hostingi"
+msgstr "All hosts"
+
+msgid "Bez limitu"
+msgstr "Unlimited"
+
+msgid "Sam link"
+msgstr "Plain link"
+
+msgid "BBCode (fora)"
+msgstr "BBCode (forums)"
+
+msgid "zdjecie.png"
+msgstr "photo.png"
+
+msgid "dziś %H:%M"
+msgstr "Today %H:%M"
+
+msgid "wczoraj %H:%M"
+msgstr "Yesterday %H:%M"
+
+msgid "%d.%m.%Y"
+msgstr "%Y-%m-%d"
+
+msgid "plik"
+msgstr "file"
+
+msgid "pliki"
+msgstr "files"
+
+msgid "plików"
+msgstr "files"
+
+msgid "linki"
+msgstr "links"
+
+msgid "linków"
+msgstr "links"
+
+msgid "hosting"
+msgstr "host"
+
+msgid "hostingi"
+msgstr "hosts"
+
+msgid "hostingów"
+msgstr "hosts"
+
+msgid "Nie udało się uruchomić aplikacji."
+msgstr "Could not start the application."
+
+msgid "Nie można ustalić katalogu danych użytkownika."
+msgstr "Could not locate the user data folder."
+
+msgid "Brak modułów hostingów w src/hosts."
+msgstr "No host modules found in src/hosts."
+
+msgid "Wybierz pliki do wysłania"
+msgstr "Choose files to upload"
+
+msgid "W schowku nie ma plików ani obrazu"
+msgstr "No files or images on the clipboard"
+
+msgid "Schowek jest niedostępny"
+msgstr "Clipboard unavailable"
+
+msgid "Nie udało się zapisać obrazu ze schowka: {}"
+msgstr "Could not save the clipboard image: {}"
+
+msgid "W upuszczonych elementach nie ma plików"
+msgstr "No files found in the dropped items"
+
+msgid "Te pliki są już w kolejce na wybrane hostingi."
+msgstr "These files are already queued for the selected hosts."
+
+msgid "Nie rozpoczęto {} wysyłek. Powody znajdziesz w kolejce."
+msgstr "Uploads not started: {}. See the queue for details."
+
+msgid "Ten plik jest już w kolejce na {}"
+msgstr "This file is already queued for {}"
+
+msgid "Najpierw dodaj klucz konta {} w Ustawieniach"
+msgstr "Add your {} account key in Settings first"
+
+msgid "Nie udało się skopiować do schowka"
+msgstr "Could not copy to the clipboard"
+
+msgid "Skopiowano link"
+msgstr "Link copied"
+
+msgid "Skopiowano {} {}"
+msgstr "Copied {} {}"
+
+msgid "Skopiowano 3 linki"
+msgstr "Copied 3 links"
+
+msgid "Nie udało się otworzyć przeglądarki"
+msgstr "Could not open the browser"
+
+msgid "Zaznacz inny hosting, zanim odznaczysz ostatni."
+msgstr "Select another host before deselecting this one."
+
+msgid "{} wymaga klucza konta. Dodaj go w Ustawieniach."
+msgstr "{} requires an account key. Add it in Settings."
+
+msgid "{} wymaga klucza konta. Dodaj go w Ustawieniach i ponów."
+msgstr "{} requires an account key. Add it in Settings and retry."
+
+msgid "dodaj klucz konta w Ustawieniach"
+msgstr "add an account key in Settings"
+
+msgid "z kontem"
+msgstr "with account"
+
+msgid "anonimowo"
+msgstr "anonymous"
+
+msgid "do {} na plik"
+msgstr "up to {} per file"
+
+msgid "{} (brak klucza)"
+msgstr "{} (key missing)"
+
+msgid "Nie przyjmuje plików {}."
+msgstr "Does not accept {} files."
+
+msgid "Nie przyjmuje między innymi plików {}."
+msgstr "Blocked file types include {}."
+
+msgid "Najpierw wpisz klucz"
+msgstr "Enter your key first"
+
+msgid "Działa: {}"
+msgstr "Connected: {}"
+
+msgid "Usunięto przykładowy wpis"
+msgstr "Sample entry removed"
+
+msgid "Usunięto plik z {}"
+msgstr "File deleted from {}"
+
+msgid "Wklej {}"
+msgstr "Paste {}"
+
+msgid "Klucze są zapisane tylko na tym komputerze, zaszyfrowane Twoim kontem Windows."
+msgstr "Keys are stored only on this computer and encrypted using your Windows account."
+
+msgid "Klucze są zapisane tylko na tym komputerze, w pliku dostępnym wyłącznie dla Twojego konta."
+msgstr "Keys are stored on this computer in a file only your account can access."
+
+# Hosts and options
+msgid "ID konta"
+msgstr "Account ID"
+
+msgid "Klucz API"
+msgstr "API key"
+
+msgid "Token API"
+msgstr "API token"
+
+msgid "Domyślna"
+msgstr "Default"
+
+msgid "Europa Środkowa"
+msgstr "Central Europe"
+
+msgid "Europa Zachodnia"
+msgstr "Western Europe"
+
+msgid "Europa Wschodnia"
+msgstr "Eastern Europe"
+
+msgid "Ameryka Płn. (wschód)"
+msgstr "North America (East)"
+
+msgid "Ameryka Płn. (zachód)"
+msgstr "North America (West)"
+
+msgid "USA (wschód)"
+msgstr "US East"
+
+msgid "USA (zachód)"
+msgstr "US West"
+
+msgid "Azja i Pacyfik"
+msgstr "Asia Pacific"
+
+msgid "Miejsce przechowywania"
+msgstr "Storage location"
+
+msgid "Serwer, na którym zostanie zapisany plik."
+msgstr "The server that stores your file."
+
+msgid "Notatka"
+msgstr "Note"
+
+msgid "Pokazywana pod linkiem do pobrania, do 500 znaków."
+msgstr "Shown below the download link. Up to 500 characters."
+
+msgid "Bez notatki"
+msgstr "No note"
+
+msgid "Folder docelowy"
+msgstr "Destination folder"
+
+msgid "ID folderu na koncie; puste pole to katalog główny."
+msgstr "Folder ID. Leave blank for the root folder."
+
+msgid "Katalog główny"
+msgstr "Root folder"
+
+msgid "Bez limitu rozmiaru. Plik bez konta wygasa, jeśli nikt go nie pobiera; każde pobranie wydłuża mu życie."
+msgstr "No file size limit. Anonymous uploads expire after inactivity. Each download extends the expiry date."
+
+msgid "Kontrola po wysłaniu"
+msgstr "Verify after upload"
+
+msgid "Pełna kontrola wymaga pobrania całego pliku."
+msgstr "Full verification downloads the entire file."
+
+msgid "Rozmiar pliku"
+msgstr "File size"
+
+msgid "Pełna (SHA-256)"
+msgstr "Full (SHA-256)"
+
+msgid "Do 200 MB. Bez konta plik znika po 2 latach bez odwiedzin i nie da się go usunąć; z kontem zostaje na stałe i można go skasować."
+msgstr "Up to 200 MB. Anonymous files expire after 2 years without views and cannot be deleted manually. Files uploaded with an account stay until you delete them."
+
+msgid "Automatycznie (najbliższy)"
+msgstr "Automatic (nearest)"
+
+msgid "Europa (Paryż)"
+msgstr "Europe (Paris)"
+
+msgid "Ameryka Płn. (Phoenix)"
+msgstr "North America (Phoenix)"
+
+msgid "Ameryka Płn. (Nowy Jork)"
+msgstr "North America (New York)"
+
+msgid "Azja (Singapur)"
+msgstr "Asia (Singapore)"
+
+msgid "Azja (Hongkong)"
+msgstr "Asia (Hong Kong)"
+
+msgid "Azja (Tokio)"
+msgstr "Asia (Tokyo)"
+
+msgid "Ameryka Płd. (São Paulo)"
+msgstr "South America (São Paulo)"
+
+msgid "Serwer uploadu"
+msgstr "Upload server"
+
+msgid "Zmień, jeśli wysyłanie jest wolne."
+msgstr "Try a different server if uploads are slow."
+
+msgid "Folder docelowy (ID)"
+msgstr "Destination folder ID"
+
+msgid "Puste pole: każdy plik dostaje osobny folder i link."
+msgstr "Leave blank for a separate folder and link per file."
+
+msgid "np. 9f8e7d6c-5b4a-3928-1716-151413121110"
+msgstr "e.g. 9f8e7d6c-5b4a-3928-1716-151413121110"
+
+msgid "Bez konta pliki trafiają na tymczasowe konto gościa tej sesji, więc można je potem usunąć z historii."
+msgstr "Without an account, uploads use a temporary guest account for this session. You can delete them from History later."
+
+msgid "1 godzina"
+msgstr "1 hour"
+
+msgid "12 godzin"
+msgstr "12 hours"
+
+msgid "1 dzień"
+msgstr "1 day"
+
+msgid "3 dni"
+msgstr "3 days"
+
+msgid "16 znaków"
+msgstr "16 characters"
+
+msgid "6 znaków"
+msgstr "6 characters"
+
+msgid "Plik znika po"
+msgstr "Expires after"
+
+msgid "Po tym czasie link przestaje działać."
+msgstr "The link stops working after this time."
+
+msgid "Długość nazwy w linku"
+msgstr "File name length in link"
+
+msgid "Dłuższą nazwę trudniej zgadnąć."
+msgstr "Longer names are harder to guess."
+
+msgid "Pliki tymczasowe do 1 GB, bez konta. Plik znika sam po wybranym czasie; wcześniej usunąć się go nie da."
+msgstr "Temporary files up to 1 GB. No account required. Files expire automatically and cannot be deleted early."
+
+msgid "Wymaga darmowego konta z potwierdzonym e-mailem. Limit rozmiaru zależy od planu."
+msgstr "Requires a free account with a verified email address. The file size limit depends on your plan."
+
+# Transfer and account messages
+msgid "Przerwano oczekiwanie na potwierdzenie. Plik może już być na serwerze."
+msgstr "Stopped waiting for confirmation. The file may already be on the server."
+
+msgid "Brak potwierdzenia. Sprawdź hosting przed ponowieniem, żeby nie utworzyć drugiej kopii. ({})"
+msgstr "No confirmation. Check the host before retrying to avoid a duplicate. ({})"
+
+msgid "Plik przekracza limit hostingu"
+msgstr "File exceeds the host's size limit"
+
+msgid "Plik przekracza limit {} ({})"
+msgstr "File exceeds the size limit for {} ({})"
+
+msgid "{} nie przyjmuje plików {}"
+msgstr "{} does not accept {} files"
+
+msgid "Połączenie przestało odpowiadać"
+msgstr "Connection stalled"
+
+msgid "Serwer zgłosił sukces przed wysłaniem całego pliku."
+msgstr "The server reported success before the entire file was sent."
+
+msgid "Plik zmienił się od dodania do kolejki. Dodaj go ponownie po zakończeniu zapisu."
+msgstr "The file has changed since it was queued. Add it again once it has finished saving."
+
+msgid "Inny program otworzył plik do zapisu. Zamknij go i ponów wysyłkę."
+msgstr "Another program has the file open for writing. Close it and retry."
+
+msgid "Plik został skrócony w trakcie odczytu. Dodaj go ponownie po zakończeniu zapisu."
+msgstr "The file was truncated while being read. Add it again once it has finished saving."
+
+msgid "Nie można odczytać pliku: {}"
+msgstr "Cannot read file: {}"
+
+msgid "Rozmiar podany przez serwer nie zgadza się z rozmiarem pliku."
+msgstr "The size reported by the server does not match the file size."
+
+msgid "Suma {} z serwera nie zgadza się z wysłanym plikiem."
+msgstr "The server's {} checksum does not match the uploaded file."
+
+msgid "Nie można połączyć się z serwerem"
+msgstr "Cannot connect to the server"
+
+msgid "Serwer nie odpowiedział na czas"
+msgstr "Server response timed out"
+
+msgid "Połączenie zostało przerwane"
+msgstr "Connection interrupted"
+
+msgid "Ten hosting nie obsługuje kont"
+msgstr "This host does not support accounts"
+
+msgid "Ten hosting nie pozwala usuwać plików"
+msgstr "This host does not allow file deletion"
+
+msgid "Serwer jest zajęty (HTTP 503)"
+msgstr "Server busy (HTTP 503)"
+
+msgid "Serwer odrzucił plik (HTTP 403)"
+msgstr "Server rejected the file (HTTP 403)"
+
+msgid "BuzzHeavier nie podał katalogu konta"
+msgstr "BuzzHeavier did not return the account folder"
+
+msgid "Nazwa pliku jest dłuższa niż 500 znaków"
+msgstr "File name exceeds 500 characters"
+
+msgid "Zły adres uploadu"
+msgstr "Invalid upload URL"
+
+msgid "BuzzHeavier nie zwrócił linku"
+msgstr "BuzzHeavier did not return a link"
+
+msgid "Wpisz ID konta"
+msgstr "Enter your account ID"
+
+msgid "Konto działa"
+msgstr "Account verified"
+
+msgid "Konto: {}"
+msgstr "Account: {}"
+
+msgid "Niespójna odpowiedź BuzzHeavier"
+msgstr "Inconsistent response from BuzzHeavier"
+
+msgid "Nieoczekiwana odpowiedź serwera"
+msgstr "Unexpected server response"
+
+msgid "BuzzHeavier odrzucił ID konta"
+msgstr "BuzzHeavier rejected the account ID"
+
+msgid "Brak dostępu do tego folderu"
+msgstr "Access to this folder denied"
+
+msgid "Nie znaleziono folderu docelowego"
+msgstr "Destination folder not found"
+
+msgid "Plik jest za duży"
+msgstr "File too large"
+
+msgid "Za dużo żądań naraz"
+msgstr "Too many requests"
+
+msgid "Błąd po stronie {} (HTTP {})"
+msgstr "{} server error (HTTP {})"
+
+msgid "Nieoczekiwana odpowiedź serwera (HTTP {})"
+msgstr "Unexpected server response (HTTP {})"
+
+msgid "Catbox nie przyjmuje pustych plików"
+msgstr "Catbox does not accept empty files"
+
+msgid "Catbox przyjmuje pliki GIF tylko do 20 MB"
+msgstr "Catbox accepts GIF files up to 20 MB"
+
+msgid "Do usunięcia pliku z Catbox potrzebny jest userhash konta"
+msgstr "Deleting a file from Catbox requires your account userhash"
+
+msgid "{} nie przyjął pliku: „{}”"
+msgstr "{} rejected the file: “{}”"
+
+msgid "{} nie zwrócił linku"
+msgstr "{} did not return a link"
+
+msgid "{} zwrócił link spoza domeny {}"
+msgstr "{} returned a link outside the {} domain"
+
+msgid "{}: niezgodny rozmiar pliku. Na serwerze: {} B, na dysku: {} B."
+msgstr "{}: file size mismatch. Server: {} B, disk: {} B."
+
+msgid "Pobrany plik różni się od wysłanego. Kontrola SHA-256 nie powiodła się."
+msgstr "The downloaded file differs from the upload. SHA-256 verification failed."
+
+msgid "Ten plik nie należy do konta z tym userhash"
+msgstr "This file does not belong to the account with this userhash"
+
+msgid "Brakuje userhash konta"
+msgstr "Missing account userhash"
+
+msgid "Serwer nie przyjmuje tego typu pliku"
+msgstr "The server does not accept this file type"
+
+msgid "Serwer nie dostał pliku"
+msgstr "The server did not receive a file"
+
+msgid "Serwer odrzucił czas przechowywania"
+msgstr "The server rejected the expiry time"
+
+msgid "Serwis zablokował połączenia z tego adresu IP. Spróbuj za jakiś czas"
+msgstr "The service blocked this IP address. Try again later"
+
+msgid "{}: „{}” (HTTP {})"
+msgstr "{}: “{}” (HTTP {})"
+
+msgid "Litterbox nie przyjmuje pustych plików"
+msgstr "Litterbox does not accept empty files"
+
+msgid "Gofile nie założył konta gościa"
+msgstr "Gofile could not create a guest account"
+
+msgid "Gofile odrzucił konto gościa"
+msgstr "Gofile rejected the guest account"
+
+msgid "Gofile nie zwrócił linku"
+msgstr "Gofile did not return a link"
+
+msgid "Wpisz token API"
+msgstr "Enter your API token"
+
+msgid "konto gościa"
+msgstr "guest account"
+
+msgid "konto darmowe"
+msgstr "free account"
+
+msgid "Plik wysłano z konta. Wpisz jego token w ustawieniach."
+msgstr "This file was uploaded with an account. Enter its token in Settings."
+
+msgid "Gofile odrzucił token"
+msgstr "Gofile rejected the token"
+
+msgid "Gofile nie znalazł pliku ani folderu"
+msgstr "Gofile could not find the file or folder"
+
+msgid "Niespójna odpowiedź Gofile (HTTP {})"
+msgstr "Inconsistent response from Gofile (HTTP {})"
+
+msgid "Za dużo żądań, Gofile prosi o przerwę"
+msgstr "Too many requests. Gofile asked us to wait"
+
+msgid "Przekroczono limit konta (miejsce albo liczba plików)"
+msgstr "Account storage or file count limit exceeded"
+
+msgid "Ta funkcja Gofile wymaga konta Premium"
+msgstr "This Gofile feature requires a Premium account"
+
+msgid "Ten folder należy do innego konta"
+msgstr "This folder belongs to another account"
+
+msgid "Tego folderu nie można usunąć"
+msgstr "This folder cannot be deleted"
+
+msgid "Nieprawidłowy identyfikator folderu docelowego"
+msgstr "Invalid destination folder ID"
+
+msgid "Gofile odrzucił żądanie ({})"
+msgstr "Gofile rejected the request ({})"
+
+msgid "Pixeldrain wymaga klucza API. Dodaj go w ustawieniach."
+msgstr "Pixeldrain requires an API key. Add it in Settings."
+
+msgid "Nazwa pliku jest dłuższa niż 255 znaków"
+msgstr "File name exceeds 255 characters"
+
+msgid "Zły adres API"
+msgstr "Invalid API URL"
+
+msgid "Pixeldrain nie zwrócił identyfikatora pliku"
+msgstr "Pixeldrain did not return a file ID"
+
+msgid "Konto nie może jeszcze wysyłać plików. Potwierdź adres e-mail."
+msgstr "Verify your email address to enable uploads."
+
+msgid "konto"
+msgstr "account"
+
+msgid "Pixeldrain nie znalazł pliku"
+msgstr "Pixeldrain could not find the file"
+
+msgid "Pixeldrain wymaga klucza API"
+msgstr "Pixeldrain requires an API key"
+
+msgid "Pixeldrain odrzucił klucz API"
+msgstr "Pixeldrain rejected the API key"
+
+msgid "Klucz API nie ma uprawnień do tej operacji"
+msgstr "The API key does not allow this operation"
+
+msgid "To nie jest plik tego konta"
+msgstr "This file belongs to another account"
+
+msgid "Konto nie ma jeszcze potwierdzonego adresu e-mail"
+msgstr "The account email address has not been verified"
+
+msgid "Plik jest większy, niż pozwala plan konta"
+msgstr "File exceeds your plan's size limit"
+
+msgid "Plik jest pusty"
+msgstr "File is empty"
+
+msgid "Nazwa pliku zawiera niedozwolone znaki"
+msgstr "File name contains invalid characters"
+
+msgid "Nazwa pliku jest za długa"
+msgstr "File name is too long"
+
+msgid "Na koncie skończyło się miejsce"
+msgstr "Account storage is full"
+
+msgid "Na koncie jest za dużo plików"
+msgstr "Account file count limit reached"
+
+msgid "Pixeldrain zablokował wysyłanie z tego konta lub adresu"
+msgstr "Pixeldrain blocked uploads from this account or IP address"
+
+msgid "Za dużo żądań z tego adresu IP"
+msgstr "Too many requests from this IP address"
+
+msgid "Pixeldrain chwilowo nie przyjmuje plików"
+msgstr "Pixeldrain is temporarily not accepting uploads"
+
+msgid "Pixeldrain nie mógł zapisać pliku"
+msgstr "Pixeldrain could not save the file"
+
+msgid "Upload został przerwany"
+msgstr "Upload interrupted"

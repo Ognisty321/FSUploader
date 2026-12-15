@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Ten sam bursztyn i ten sam ciemny znak co główny przycisk programu; płasko, bez gradientu. -->
+  <rect x="16" y="16" width="224" height="224" rx="48" fill="#f2a53a"/>
+  <g fill="none" stroke="#1d1300" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M128 156V76"/>
+    <path d="M92 110l36-36 36 36"/>
+    <path d="M76 160v14a14 14 0 0 0 14 14h76a14 14 0 0 0 14-14v-14"/>
+  </g>
+</svg>

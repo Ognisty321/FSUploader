@@ -1,0 +1,39 @@
+<div align="center">
+
+<img src="docs/icon.png" width="64" alt="FSUploader icon">
+
+# FSUploader
+
+Drop a file once, upload it to several hosts, and copy all the links in one click.
+
+[**Download for Windows x64**](https://github.com/Ognisty321/FSUploader/releases/latest/download/FSUploader-Windows-x64.exe) · [Releases](https://github.com/Ognisty321/FSUploader/releases) · [Polski](README.pl.md)
+
+</div>
+
+![Dark theme: three files queued for Catbox and Litterbox, with separate progress and speed for each upload](docs/queue-en.png)
+
+Run the `.exe` without installing anything. Choose one or more hosts under **Upload to**, then drop files or folders into the window. To paste a screenshot, press <kbd>Ctrl</kbd> + <kbd>V</kbd>.
+
+## Supported hosts
+
+| Host | Account | Details |
+| :--- | :--- | :--- |
+| [BuzzHeavier](https://buzzheavier.com/) | Optional | Storage region, folders and notes |
+| [Catbox](https://catbox.moe/) | Optional | Up to 200 MB per file |
+| [Gofile](https://gofile.io/) | Optional | Guest uploads or a folder in your account |
+| [Litterbox](https://litterbox.catbox.moe/) | None | Links expire after 1, 12, 24 or 72 hours |
+| [Pixeldrain](https://pixeldrain.com/) | API key required | File size limit depends on your plan |
+
+## Manage uploads and links
+
+- **Queue:** Set speed and parallel upload limits. Retry or cancel one upload without interrupting the rest.
+- **Verification:** See which file sizes or checksums match. For Catbox and Litterbox, enable full verification to download the file and compare SHA-256 hashes.
+- **History:** Search by name, link or host. Copy selected links as plain text, Markdown, BBCode or HTML.
+
+![Light theme: two links for Night train.mp4 selected in the local upload history](docs/history-en.png)
+
+Switch between English and Polish in [Settings](docs/settings-en.png). Both light and dark themes are available.
+
+**Build from source:** Run `cargo build --release --locked` with Rust 1.95+ on Windows or Linux. [Prerequisites (PL)](README.pl.md#budowanie)
+
+<a href="https://slint.dev/"><img src="docs/made-with-slint.png" width="106" alt="Made with Slint"></a>

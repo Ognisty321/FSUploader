@@ -1,0 +1,104 @@
+// Paleta, wymiary i ikony. Jedyny plik, który trzeba ruszyć, żeby zmienić wygląd.
+//
+// Kierunek: narzędzie do transferu. Gęste listy na jednej powierzchni, liczby w kolumnach,
+// a kreska pod wierszem jest jego paskiem postępu.
+//
+// Kolor: neutralny grafit (ciemny) i papier (jasny). Bursztyn oznacza wyłącznie to, co jest
+// „w ruchu”: postęp wysyłania i główną akcję ekranu. Zieleń i czerwień to stany końcowe.
+// Reszta interfejsu nie ma koloru, żeby bursztyn dało się zauważyć kątem oka.
+//
+// Krój: systemowy (Segoe UI na Windows). Program jest natywny i mały, więc mówi tym samym
+// krojem co okna systemu; cyfry tego kroju mają stałą szerokość, więc kolumny liczb się zgadzają.
+
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    // Domyślnie motyw systemu; przełącznik w oknie nadpisuje tę wartość.
+    in-out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+
+    // 1 = ciemny, 0 = jasny. Okno animuje tę wartość przy zmianie motywu,
+    // więc wszystkie kolory przechodzą płynnie i dokładnie w tym samym tempie.
+    in-out property <float> shade: dark ? 1 : 0;
+
+    out property <color> background: #131312.mix(#f2f0ea, shade);
+    out property <color> surface: #1b1b19.mix(#fcfbf8, shade);
+    out property <color> raised: #252522.mix(#efede6, shade);
+    out property <color> pressed: #30302c.mix(#e2dfd6, shade);
+    out property <color> selected: #3a3a35.mix(#ffffff, shade);
+    out property <color> border: #31312d.mix(#d6d2c7, shade);
+
+    // Trzy poziomy tekstu. Każdy ma co najmniej 4,5:1 na `background`, `surface` i `raised`.
+    out property <color> text: #eeede8.mix(#1c1b18, shade);
+    out property <color> muted: #a8a69c.mix(#5e5b53, shade);
+    out property <color> faint: #8f8d84.mix(#6c6960, shade);
+
+    // Jeden bursztyn w trzech rolach, bo na jasnym tle każda wymaga innej ciemności:
+    // `accent`      wypełnienie głównego przycisku, zawsze z tekstem `on-accent`,
+    // `accent-line` kreski i paski postępu (co najmniej 3:1 do tła),
+    // `accent-ink`  tekst i ikony (co najmniej 4,5:1 do tła).
+    out property <color> accent: #f2a53a.mix(#f0a030, shade);
+    out property <color> on-accent: #1d1300;
+    out property <color> accent-line: #f2a53a.mix(#c67500, shade);
+    out property <color> accent-ink: #f2a53a.mix(#8a5200, shade);
+
+    out property <color> success: #57c98d.mix(#167a4a, shade);
+    out property <color> danger: #ff7d72.mix(#bd2f27, shade);
+    // „Czeka na ciebie albo na serwer” to też ruch, więc ten sam bursztyn.
+    out property <color> warning: accent-ink;
+
+    // Dwa promienie: panel i kontrolka. Koło tylko tam, gdzie kształt coś znaczy (przełącznik, wybór).
+    out property <length> radius: 8px;
+    out property <length> control-radius: 6px;
+    out property <length> control-height: 32px;
+    out property <duration> quick: 120ms;
+    out property <duration> smooth: 220ms;
+}
+
+// Wspólna siatka kolumn list (nagłówek i wiersze muszą się zgadzać co do piksela).
+export global Cols {
+    out property <length> pad: 14px;
+    out property <length> gap: 12px;
+    out property <length> glyph: 18px;
+    out property <length> row: 55px;
+    out property <length> head: 32px;
+    // Kolejka
+    out property <length> size: 132px;
+    out property <length> short-size: 76px;
+    out property <length> speed: 84px;
+    out property <length> eta: 88px;
+    out property <length> percent: 52px;
+    out property <length> action: 104px;
+    // Historia
+    out property <length> history-size: 76px;
+    out property <length> history-host: 100px;
+    out property <length> history-when: 112px;
+    out property <length> history-actions: 196px;
+}
+
+export global Icons {
+    out property <image> upload: @image-url("icons/upload.svg");
+    out property <image> copy: @image-url("icons/copy.svg");
+    out property <image> check: @image-url("icons/check.svg");
+    out property <image> close: @image-url("icons/close.svg");
+    out property <image> retry: @image-url("icons/retry.svg");
+    out property <image> sun: @image-url("icons/sun.svg");
+    out property <image> moon: @image-url("icons/moon.svg");
+    out property <image> clock: @image-url("icons/clock.svg");
+    out property <image> alert: @image-url("icons/alert.svg");
+    out property <image> ban: @image-url("icons/ban.svg");
+    out property <image> link: @image-url("icons/link.svg");
+    out property <image> plus: @image-url("icons/plus.svg");
+    out property <image> minus: @image-url("icons/minus.svg");
+    out property <image> history: @image-url("icons/history.svg");
+    out property <image> chevron: @image-url("icons/chevron.svg");
+    out property <image> chevron-up: @image-url("icons/chevron-up.svg");
+    out property <image> gear: @image-url("icons/gear.svg");
+    out property <image> trash: @image-url("icons/trash.svg");
+    out property <image> external: @image-url("icons/external.svg");
+    out property <image> search: @image-url("icons/search.svg");
+    out property <image> eye: @image-url("icons/eye.svg");
+    out property <image> eye-off: @image-url("icons/eye-off.svg");
+    out property <image> user: @image-url("icons/user.svg");
+    out property <image> paste: @image-url("icons/paste.svg");
+    out property <image> shield: @image-url("icons/shield.svg");
+}
