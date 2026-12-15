@@ -123,6 +123,16 @@ impl History {
         self.entries.last().expect("przed chwilą dodany")
     }
 
+    pub fn set_verification(&mut self, id: i32, result: Verification) -> bool {
+        let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else { return false };
+        if entry.verification == Some(result) {
+            return false;
+        }
+        entry.verification = Some(result);
+        self.rewrite();
+        true
+    }
+
     pub fn remove(&mut self, id: i32) {
         let before = self.entries.len();
         self.entries.retain(|entry| entry.id != id);

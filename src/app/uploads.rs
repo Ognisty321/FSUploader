@@ -88,6 +88,7 @@ pub(super) fn plan(
                 speed: 0.0,
                 eta: None,
                 in_engine: matches!(phase, Phase::Queued),
+                history_id: None,
                 phase,
                 needs_key,
             });

@@ -12,6 +12,7 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use bytes::Bytes;
+use chrono::{DateTime, Utc};
 use futures_util::stream::BoxStream;
 use reqwest::{StatusCode, header::RETRY_AFTER};
 
@@ -195,11 +196,12 @@ pub struct Uploaded {
     /// `None`, jeśli hosting nie pozwala usuwać.
     pub receipt: Option<String>,
     pub verification: Verification,
+    pub recheck: Option<catbox::Readback>,
 }
 
 impl Uploaded {
     pub fn link(url: impl Into<String>) -> Self {
-        Self { url: url.into(), receipt: None, verification: Verification::Unverified }
+        Self { url: url.into(), receipt: None, verification: Verification::Unverified, recheck: None }
     }
 }
 
@@ -219,6 +221,8 @@ pub enum Retry {
     Never,
     /// Serwer jednoznacznie odmówił, np. z powodu limitu żądań.
     Safe,
+    /// Odmowa dotyczy całego hostingu, nie tylko tej próby.
+    RateLimited,
     /// Po przekazaniu całego pliku nie wiadomo, czy serwer zdążył go zapisać.
     IfIncomplete,
 }
@@ -266,7 +270,8 @@ impl UploadError {
     /// Błąd z kodem HTTP: 429, 408 i 5xx mijają same, reszta to wina żądania.
     pub fn http(status: StatusCode, message: impl Into<Message>, retry_after: Option<Duration>) -> Self {
         let retry = match status {
-            StatusCode::TOO_MANY_REQUESTS | StatusCode::REQUEST_TIMEOUT => Retry::Safe,
+            StatusCode::TOO_MANY_REQUESTS => Retry::RateLimited,
+            StatusCode::REQUEST_TIMEOUT => Retry::Safe,
             _ if status.is_server_error() => Retry::IfIncomplete,
             _ => Retry::Never,
         };
@@ -274,10 +279,26 @@ impl UploadError {
     }
 }
 
-/// Czas z nagłówka `Retry-After` (w sekundach), jeśli serwer go podał.
 pub fn retry_after(response: &reqwest::Response) -> Option<Duration> {
     let value = response.headers().get(RETRY_AFTER)?.to_str().ok()?;
-    value.trim().parse::<u64>().ok().map(Duration::from_secs)
+    parse_retry_after(value.trim(), Utc::now())
+}
+
+/// Limit przy sprawdzaniu metadanych nie jest odmową przyjęcia samego pliku.
+fn verification_limited(response: &reqwest::Response, progress: &TransferProgress) -> bool {
+    if response.status() != StatusCode::TOO_MANY_REQUESTS {
+        return false;
+    }
+    let _ = progress.cooldown.set(retry_after(response).unwrap_or(Duration::from_secs(2)));
+    true
+}
+
+fn parse_retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
+    if let Ok(seconds) = value.parse::<u64>() {
+        return Some(Duration::from_secs(seconds));
+    }
+    let date = DateTime::parse_from_rfc2822(value).ok()?;
+    Some(date.signed_duration_since(now).to_std().unwrap_or_default())
 }
 
 /// Wspólny interfejs hostingu.
@@ -343,6 +364,16 @@ include!(concat!(env!("OUT_DIR"), "/hosts.rs"));
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retry_after_accepts_http_dates_and_seconds() {
+        let now = "2026-12-15T15:00:00Z".parse::<DateTime<Utc>>().unwrap();
+        let five_minutes = Some(Duration::from_secs(300));
+        assert_eq!(parse_retry_after("300", now), five_minutes);
+        assert_eq!(parse_retry_after("Tue, 15 Dec 2026 15:05:00 GMT", now), five_minutes);
+        assert_eq!(parse_retry_after("Tue, 15 Dec 2026 14:59:00 GMT", now), Some(Duration::ZERO));
+        assert_eq!(parse_retry_after("bad date", now), None);
+    }
 
     const SAMPLE: BlockedTypes = BlockedTypes { extensions: &["exe", "doc*"], complete: true };
 

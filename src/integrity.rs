@@ -1,6 +1,9 @@
 //! Porównanie danych z odpowiedzi API z dokładnie tymi bajtami, które pobrał klient HTTP.
 
-use std::sync::{Arc, OnceLock, atomic::AtomicU64};
+use std::{
+    sync::{Arc, OnceLock, atomic::AtomicU64},
+    time::Duration,
+};
 
 use futures_util::{StreamExt, TryStreamExt};
 use ring::digest;
@@ -14,15 +17,21 @@ use crate::i18n::Message;
 #[serde(rename_all = "snake_case")]
 pub enum Verification {
     Unverified,
+    Mismatch,
     Size,
     Md5,
     Sha256,
 }
 
 impl Verification {
+    pub fn confirmed(self) -> bool {
+        matches!(self, Self::Size | Self::Md5 | Self::Sha256)
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Unverified => "Nie zweryfikowano",
+            Self::Mismatch => "Plik na serwerze różni się od wysłanego",
             Self::Size => "Rozmiar zgodny",
             Self::Md5 => "MD5 zgodne",
             Self::Sha256 => "SHA-256 zgodne",
@@ -41,6 +50,8 @@ pub enum Checks {
 pub struct TransferProgress {
     pub sent: AtomicU64,
     pub read_back: AtomicU64,
+    /// Limit podczas kontroli nie unieważnia linku do już przyjętego pliku.
+    pub cooldown: OnceLock<Duration>,
 }
 
 pub struct Transferred {

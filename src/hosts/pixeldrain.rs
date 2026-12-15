@@ -94,6 +94,7 @@ impl Host for Pixeldrain {
         if verification != Verification::Sha256
             && let Ok(response) =
                 http.get(format!("{}/file/{id}/info", self.api)).timeout(Duration::from_secs(8)).send().await
+            && !super::verification_limited(&response, &check.progress)
             && let Ok(info) = ok_reply(response).await
             && info["id"].as_str() == Some(id)
         {
@@ -102,7 +103,11 @@ impl Host for Pixeldrain {
                 verification = extra;
             }
         }
-        Ok(Uploaded { url: format!("https://pixeldrain.com/u/{id}"), receipt: Some(id.to_owned()), verification })
+        Ok(Uploaded {
+            receipt: Some(id.to_owned()),
+            verification,
+            ..Uploaded::link(format!("https://pixeldrain.com/u/{id}"))
+        })
     }
 
     async fn check(&self, http: &reqwest::Client, config: &Config) -> Result<Message, UploadError> {
@@ -181,7 +186,7 @@ fn describe(status: StatusCode, value: &str, message: Option<&str>, retry_after:
     };
     let mut error = UploadError::http(status, message, retry_after);
     // Przerwany upload (400) warto powtórzyć mimo kodu 4xx.
-    if value == "error_reading_input" {
+    if value == "error_reading_input" && status != StatusCode::TOO_MANY_REQUESTS {
         error.retry = Retry::Safe;
     }
     error
@@ -233,6 +238,23 @@ mod tests {
         assert_eq!(result.verification, Verification::Sha256);
         let requests = server.await.unwrap();
         assert_eq!(requests[1].request_line, "get /api/file/abc123/info http/1.1");
+    }
+
+    #[tokio::test]
+    async fn metadata_rate_limit_keeps_the_upload_and_pauses_the_host() {
+        let (base, server) = serve(vec![
+            ("201 Created", r#"{"success":true,"id":"abc123","size":3}"#.into()),
+            ("429 Too Many Requests\r\nRetry-After: 300", String::new()),
+        ])
+        .await;
+        let host = Pixeldrain { api: format!("{base}/api") };
+        let file = source("test", b"abc");
+        let progress = file.progress.clone();
+        let uploaded = host.upload(&client(), &with_key(), file).await.unwrap();
+        assert_eq!(uploaded.url, "https://pixeldrain.com/u/abc123");
+        assert_eq!(uploaded.verification, Verification::Size);
+        assert_eq!(server.await.unwrap()[1].request_line, "get /api/file/abc123/info http/1.1");
+        assert_eq!(progress.cooldown.get(), Some(&Duration::from_secs(300)));
     }
 
     #[tokio::test]

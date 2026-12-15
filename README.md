@@ -32,8 +32,8 @@ Choose one or more hosts under **Upload to**, then drop files or folders into th
 
 ## Manage uploads and links
 
-- **Queue:** Set speed and parallel upload limits. Retry or cancel one upload without interrupting the rest.
-- **Verification:** See which file sizes or checksums match. For Catbox and Litterbox, enable full verification to download the file and compare SHA-256 hashes.
+- **Queue:** Set speed and parallel upload limits. If one host asks you to wait, other hosts can keep uploading.
+- **Verification:** Check file sizes or checksums. On Catbox and Litterbox, you can verify a link again without re-uploading. Full SHA-256 verification downloads the file again.
 - **History:** Search by name, link or host. Copy selected links as plain text, Markdown, BBCode or HTML.
 
 ![Light theme: two links for Night train.mp4 selected in the local upload history](docs/history-en.png)

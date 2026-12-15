@@ -275,6 +275,7 @@ fn demo_queue(app: &App, finished_only: bool) {
             eta,
             phase,
             in_engine: true,
+            history_id: None,
             needs_key: false,
         };
         items.push(row.item(app.language()));

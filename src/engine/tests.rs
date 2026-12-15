@@ -12,11 +12,15 @@ use std::{
 use async_trait::async_trait;
 
 use super::*;
-use crate::hosts::{BlockedTypes, Config, Limits};
+use crate::hosts::{BlockedTypes, Config, Limits, catbox::Readback, testing::serve};
+use crate::integrity::Checks;
 
 /// Hosting, który czyta strumień do końca i odpowiada według scenariusza.
 #[derive(Default)]
 struct FakeHost {
+    name: Option<&'static str>,
+    interval: Duration,
+    readback_url: Option<String>,
     /// Wyniki kolejnych prób; gdy scenariusz się skończy, każda próba się udaje.
     script: Mutex<VecDeque<UploadError>>,
     /// Przerwa po każdym kawałku — pozwala złapać upload „w trakcie”.
@@ -39,11 +43,11 @@ impl Drop for ActiveGuard<'_> {
 #[async_trait]
 impl Host for FakeHost {
     fn name(&self) -> &'static str {
-        "Fake"
+        self.name.unwrap_or("Fake")
     }
 
     fn limits(&self) -> Limits {
-        Limits { max_file_size: None, max_parallel: None, min_request_interval: Duration::ZERO }
+        Limits { max_file_size: None, max_parallel: None, min_request_interval: self.interval }
     }
 
     fn blocked_types(&self) -> BlockedTypes {
@@ -59,6 +63,15 @@ impl Host for FakeHost {
         let active = self.active.fetch_add(1, Ordering::SeqCst) + 1;
         self.peak.fetch_max(active, Ordering::SeqCst);
         let _guard = ActiveGuard(&self.active);
+
+        if let Some(url) = &self.readback_url {
+            let (mut source, check) = source.track(Checks::Sha256);
+            while let Some(bytes) = source.stream.try_next().await.unwrap() {
+                self.received.fetch_add(bytes.len() as u64, Ordering::SeqCst);
+            }
+            let recheck = Some(Readback::from(check.completed()?));
+            return Ok(Uploaded { recheck, ..Uploaded::link(url) });
+        }
 
         let mut received = 0u64;
         while let Some(chunk) = source.stream.next().await {
@@ -107,6 +120,10 @@ impl Harness {
 
     /// Tworzy plik o podanym rozmiarze i wstawia go do kolejki.
     fn enqueue(&mut self, size: usize) -> JobId {
+        self.enqueue_on(size, self.host.clone())
+    }
+
+    fn enqueue_on(&mut self, size: usize, host: Arc<dyn Host>) -> JobId {
         let id = self.next_id;
         self.next_id += 1;
         let file_name = format!("plik-{id}.bin");
@@ -117,7 +134,7 @@ impl Harness {
             version: FileVersion::from(&path.metadata().unwrap()),
             path,
             file_name,
-            host: self.host.clone(),
+            host,
             config: Arc::default(),
         }]));
         id
@@ -425,13 +442,92 @@ async fn cancel_all_stops_queued_and_running_uploads() {
 
 #[tokio::test]
 async fn pacer_spaces_out_requests() {
-    let pacer = Pacer::new(Duration::from_millis(80));
+    let host = FakeHost { interval: Duration::from_millis(80), ..Default::default() };
+    let mut harness = Harness::new(host, 4);
     let start = Instant::now();
-    for _ in 0..4 {
-        pacer.turn().await;
-    }
+    let ids = (0..4).map(|_| harness.enqueue(10)).collect::<Vec<_>>();
+    assert!(matches!(harness.finished(ids[3]).await, Phase::Done(_)));
     // Pierwsze żądanie idzie od razu, trzy kolejne czekają po 80 ms.
     assert!(start.elapsed() >= Duration::from_millis(240), "{:?}", start.elapsed());
+}
+
+#[tokio::test]
+async fn rate_limit_releases_the_only_slot_but_blocks_this_host_even_after_cancel() {
+    let limit = UploadError::http(reqwest::StatusCode::TOO_MANY_REQUESTS, "429", Some(Duration::from_secs(300)));
+    let mut harness = Harness::new(FakeHost { script: Mutex::new([limit].into()), ..Default::default() }, 1);
+    let first = harness.enqueue(100);
+    let second = harness.enqueue(200);
+    let wait = harness.phase(first, |p| matches!(p, Phase::Waiting { .. })).await;
+    assert!(matches!(wait, Phase::Waiting { seconds: 300, next_attempt: 2, .. }));
+    let other = harness.enqueue_on(300, Arc::new(FakeHost { name: Some("Other"), ..Default::default() }));
+    assert!(matches!(harness.finished(other).await, Phase::Done(_)));
+    harness.engine.send(Command::Cancel(first));
+    assert!(matches!(harness.finished(first).await, Phase::Cancelled));
+    let next = harness.enqueue_on(400, Arc::new(FakeHost { name: Some("Other"), ..Default::default() }));
+    assert!(matches!(harness.finished(next).await, Phase::Done(_)));
+    harness.engine.send(Command::CancelAll);
+    assert!(matches!(harness.finished(second).await, Phase::Cancelled));
+    assert_eq!(harness.host.received.load(Ordering::SeqCst), 100);
+}
+
+#[tokio::test]
+async fn rate_limit_expires_and_resumes_without_an_extra_command() {
+    let pause = Duration::from_millis(150);
+    let limit = UploadError::http(reqwest::StatusCode::TOO_MANY_REQUESTS, "429", Some(pause));
+    let mut harness = Harness::new(FakeHost { script: Mutex::new([limit].into()), ..Default::default() }, 1);
+    let start = Instant::now();
+    let first = harness.enqueue(100);
+    let second = harness.enqueue(200);
+    harness.phase(first, |p| matches!(p, Phase::Waiting { .. })).await;
+    let mut completed = Vec::new();
+    while completed.len() < 2 {
+        match harness.next().await {
+            Event::Phase(_, Phase::Uploading { .. }) => assert!(start.elapsed() >= pause),
+            Event::Phase(id, Phase::Done(_)) => completed.push(id),
+            _ => {}
+        }
+    }
+    assert_eq!(completed, [first, second]);
+    assert_eq!(harness.host.received.load(Ordering::SeqCst), 400);
+}
+
+#[tokio::test]
+async fn a_manual_recheck_uses_the_original_hash_and_never_uploads_again() {
+    let (url, server) = serve(vec![("200 OK", "ABd".into()), ("200 OK", "ABC".into())]).await;
+    let mut harness = Harness::new(FakeHost { readback_url: Some(url.clone()), ..Default::default() }, 1);
+    let path = harness.dir.join("original.bin");
+    std::fs::write(&path, b"ABC").unwrap();
+    harness.engine.send(Command::Enqueue(vec![NewJob {
+        id: 1,
+        path: path.clone(),
+        version: FileVersion::from(&path.metadata().unwrap()),
+        file_name: "original.bin".into(),
+        host: harness.host.clone(),
+        config: Arc::default(),
+    }]));
+    assert!(matches!(harness.finished(1).await, Phase::Done(Uploaded { verification: Verification::Unverified, .. })));
+    std::fs::write(path, b"ABd").unwrap();
+    for expected in [Verification::Mismatch, Verification::Sha256] {
+        harness.engine.send(Command::Recheck(1));
+        let Phase::Done(result) = harness.finished(1).await else { panic!("brak wyniku kontroli") };
+        assert_eq!(result.verification, expected);
+        assert_eq!(result.url, url);
+        assert_eq!(result.recheck.is_some(), !expected.confirmed());
+    }
+    assert_eq!(harness.host.received.load(Ordering::SeqCst), 3);
+    assert!(server.await.unwrap().iter().all(|request| request.request_line.starts_with("get ")));
+}
+
+#[tokio::test]
+async fn unrelated_retry_delay_allows_the_next_file_on_the_same_host() {
+    let error = UploadError::http(reqwest::StatusCode::REQUEST_TIMEOUT, "408", Some(Duration::from_secs(10)));
+    let mut harness = Harness::new(FakeHost { script: Mutex::new([error].into()), ..Default::default() }, 1);
+    let first = harness.enqueue(100);
+    let second = harness.enqueue(200);
+    harness.phase(first, |p| matches!(p, Phase::Waiting { .. })).await;
+    assert!(matches!(harness.finished(second).await, Phase::Done(_)));
+    harness.engine.send(Command::CancelAll);
+    assert!(matches!(harness.finished(first).await, Phase::Cancelled));
 }
 
 #[test]

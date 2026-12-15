@@ -53,6 +53,9 @@ msgstr "Open in browser"
 msgid "Ponów"
 msgstr "Retry"
 
+msgid "Zweryfikuj ponownie"
+msgstr "Verify again"
+
 msgid "Anuluj"
 msgstr "Cancel"
 
@@ -347,6 +350,12 @@ msgstr "Retrying in {} ({}/{})"
 
 msgid "Nie zweryfikowano"
 msgstr "Unverified"
+
+msgid "Plik na serwerze różni się od wysłanego"
+msgstr "Server copy differs from the uploaded file"
+
+msgid "Weryfikacja w kolejce"
+msgstr "Verification queued"
 
 msgid "Rozmiar zgodny"
 msgstr "Size matches"

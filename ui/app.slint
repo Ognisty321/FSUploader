@@ -12,7 +12,7 @@ import {
 
 export { Theme }
 
-export enum ItemState { queued, uploading, finishing, waiting, done, unverified, uncertain, failed, cancelled }
+export enum ItemState { queued, uploading, finishing, waiting, done, unverified, mismatch, uncertain, failed, cancelled }
 
 export struct QueueItem {
     id: int,
@@ -31,6 +31,7 @@ export struct QueueItem {
     progress: float,
     state: ItemState,
     can-retry: bool,
+    can-recheck: bool,
 }
 
 export struct HistoryItem {
@@ -40,6 +41,7 @@ export struct HistoryItem {
     url: string,
     verification: string,
     unverified: bool,
+    mismatch: bool,
     size: string,
     host: string,
     when: string,
@@ -339,6 +341,7 @@ component QueueRow {
     in property <bool> wide;
     callback cancel;
     callback retry;
+    callback recheck;
     callback remove;
     callback copy;
     callback open;
@@ -346,10 +349,10 @@ component QueueRow {
     property <bool> working: item.state == ItemState.uploading || item.state == ItemState.finishing;
     property <bool> pending: working || item.state == ItemState.queued || item.state == ItemState.waiting;
     property <bool> stopped: item.state == ItemState.failed || item.state == ItemState.cancelled || item.state == ItemState.uncertain;
-    property <bool> warning: item.state == ItemState.unverified || item.state == ItemState.uncertain;
+    property <bool> warning: item.state == ItemState.unverified || item.state == ItemState.uncertain || item.state == ItemState.mismatch;
     // Stan czyta się z kształtu ikony i ze słów w drugiej linii; kolor tylko to wzmacnia.
     property <color> ink: item.state == ItemState.done ? Theme.success
-        : item.state == ItemState.failed ? Theme.danger
+        : item.state == ItemState.failed || item.state == ItemState.mismatch ? Theme.danger
         : item.state == ItemState.waiting || root.warning ? Theme.warning
         : working ? Theme.accent-ink
         : Theme.faint;
@@ -444,11 +447,25 @@ component QueueRow {
                 }
             }
 
-            if root.item.state == ItemState.done || root.item.state == ItemState.unverified: HorizontalLayout {
+            if root.item.state == ItemState.done || root.item.state == ItemState.unverified || root.item.state == ItemState.mismatch: HorizontalLayout {
                 alignment: end;
                 spacing: 6px;
 
-                if root.wide: VerticalLayout {
+                if root.item.can-recheck: VerticalLayout {
+                    alignment: center;
+                    if root.wide: Button {
+                        width: 172px;
+                        text: @tr("Zweryfikuj ponownie");
+                        clicked => { root.recheck(); }
+                    }
+                    if !root.wide: IconButton {
+                        icon: Icons.shield;
+                        label: @tr("Zweryfikuj ponownie");
+                        clicked => { root.recheck(); }
+                    }
+                }
+
+                if root.wide && !root.item.can-recheck: VerticalLayout {
                     alignment: center;
                     Button {
                         width: Cols.action;
@@ -460,7 +477,7 @@ component QueueRow {
                     }
                 }
 
-                if !root.wide: VerticalLayout {
+                if !root.wide || root.item.can-recheck: VerticalLayout {
                     alignment: center;
                     IconButton {
                         icon: Icons.external;
@@ -471,7 +488,12 @@ component QueueRow {
 
                 VerticalLayout {
                     alignment: center;
-                    CopyButton {
+                    if root.item.can-recheck: IconButton {
+                        icon: Icons.copy;
+                        label: @tr("Kopiuj");
+                        clicked => { root.copy(); }
+                    }
+                    if !root.item.can-recheck: CopyButton {
                         clicked => {
                             root.copy();
                         }
@@ -714,7 +736,7 @@ component HistoryRow {
             name: root.item.name;
             detail: root.item.deleting ? @tr("Usuwam z serwera…")
                 : (root.item.verification == "" ? "" : root.item.verification + " · ") + root.item.url;
-            ink: root.item.deleting || root.item.unverified ? Theme.warning : Theme.muted;
+            ink: root.item.mismatch ? Theme.danger : root.item.deleting || root.item.unverified ? Theme.warning : Theme.muted;
         }
 
         Num {
@@ -1643,6 +1665,7 @@ export component AppWindow inherits Window {
     in property <[QueueItem]> queue;
     in property <[HistoryItem]> history;
     in property <int> history-count;
+    in property <int> copyable-history-count;
     in property <int> selected-count;
     in property <[string]> history-hosts;
     in property <[HostOption]> host-options;
@@ -1686,6 +1709,7 @@ export component AppWindow inherits Window {
     callback select-host(index: int, only: bool);
     callback cancel(id: int);
     callback retry(id: int);
+    callback recheck(id: int);
     callback remove(id: int);
     callback copy(id: int);
     callback copy-all();
@@ -1800,7 +1824,7 @@ export component AppWindow inherits Window {
                             root.history-select-all(true);
                             return accept;
                         }
-                        if (event.text == "c" || event.text == "C") && root.selected-count > 0 {
+                        if (event.text == "c" || event.text == "C") && root.selected-count > 0 && root.copyable-history-count > 0 {
                             root.history-copy-all();
                             return accept;
                         }
@@ -1975,6 +1999,9 @@ export component AppWindow inherits Window {
                                 }
                                 retry => {
                                     root.retry(item.id);
+                                }
+                                recheck => {
+                                    root.recheck(item.id);
                                 }
                                 remove => {
                                     root.remove(item.id);
@@ -2163,10 +2190,10 @@ export component AppWindow inherits Window {
 
                         Button {
                             icon: Icons.copy;
-                            enabled: root.history.length > 0;
+                            enabled: root.copyable-history-count > 0;
                             primary: root.selected-count > 0;
-                            text: root.selected-count > 0 ? @tr("Kopiuj wybrane ({})", root.selected-count)
-                                : root.filtered ? @tr("Kopiuj wyniki ({})", root.history.length) : @tr("Kopiuj wszystkie");
+                            text: root.selected-count > 0 ? @tr("Kopiuj wybrane ({})", root.copyable-history-count)
+                                : root.filtered ? @tr("Kopiuj wyniki ({})", root.copyable-history-count) : @tr("Kopiuj wszystkie");
                             clicked => {
                                 root.history-copy-all();
                             }

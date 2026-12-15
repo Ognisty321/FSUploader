@@ -176,7 +176,7 @@ impl Host for Gofile {
         // Własny folder pliku usuwamy w całości; we wskazanym folderze — tylko sam plik.
         let content = if folder.is_some() { text("id") } else { text("parentFolder").or_else(|| text("id")) };
         let receipt = content.map(|content| if guest { format!("{content} {token}") } else { content });
-        Ok(Uploaded { url, receipt, verification })
+        Ok(Uploaded { receipt, verification, ..Uploaded::link(url) })
     }
 
     async fn check(&self, http: &reqwest::Client, config: &Config) -> Result<Message, UploadError> {
@@ -250,14 +250,16 @@ async fn ok_data(response: reqwest::Response) -> Result<Value, UploadError> {
 }
 
 fn describe(status: StatusCode, code: &str, retry_after: Option<std::time::Duration>) -> UploadError {
+    if status == StatusCode::TOO_MANY_REQUESTS || code == "error-rateLimit" {
+        return UploadError {
+            message: "Za dużo żądań, Gofile prosi o przerwę".into(),
+            retry: Retry::RateLimited,
+            retry_after: retry_after.or(Some(Duration::from_secs(30))),
+        };
+    }
     let fatal = UploadError::fatal;
     match code {
         "error-token" => fatal(TOKEN_REJECTED),
-        "error-rateLimit" => UploadError {
-            message: "Za dużo żądań, Gofile prosi o przerwę".into(),
-            retry: Retry::Safe,
-            retry_after: retry_after.or(Some(Duration::from_secs(30))),
-        },
         "error-limits" => fatal("Przekroczono limit konta (miejsce albo liczba plików)"),
         "error-notPremium" => fatal("Ta funkcja Gofile wymaga konta Premium"),
         "error-notFound" => fatal(NOT_FOUND),
@@ -390,7 +392,7 @@ mod tests {
         let config = account("t", None);
 
         let limited = host.upload(&client(), &config, source("a", b"ab")).await.unwrap_err();
-        assert_eq!(limited.retry, Retry::Safe);
+        assert_eq!(limited.retry, Retry::RateLimited);
         let quota = host.upload(&client(), &config, source("a", b"ab")).await.unwrap_err();
         assert!(!quota.retryable(), "error-limits przy HTTP 200 to też błąd");
         let token = host.upload(&client(), &config, source("a", b"ab")).await.unwrap_err();

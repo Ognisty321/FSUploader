@@ -29,7 +29,7 @@ use std::{
 };
 
 use async_trait::async_trait;
-use reqwest::{StatusCode, multipart::Form};
+use reqwest::{Response, StatusCode, header, multipart::Form};
 use ring::digest;
 use tokio::time::timeout;
 
@@ -38,7 +38,7 @@ use super::{
     extension, retry_after,
 };
 use crate::i18n::Message;
-use crate::integrity::{Checks, Transferred, UploadCheck, Verification};
+use crate::integrity::{Checks, TransferProgress, Transferred, UploadCheck, Verification};
 
 const API: &str = "https://catbox.moe/user/api.php";
 // Program liczy rozmiary dwójkowo (1 MB = 1024 × 1024 bajtów), tak jak limity serwera.
@@ -161,10 +161,21 @@ impl Host for Catbox {
 async fn read_link(response: reqwest::Response, service: &str) -> Result<String, UploadError> {
     let status = response.status();
     let retry_after = retry_after(&response);
+    if status == StatusCode::TOO_MANY_REQUESTS {
+        return Err(describe(status, "", service, retry_after));
+    }
+    #[cfg(debug_assertions)]
+    let local = (response.url().host_str() == Some("127.0.0.1")).then(|| response.url().origin());
     let text = response.text().await.map_err(UploadError::network)?;
     let text = text.trim();
 
     if status.is_success() {
+        #[cfg(debug_assertions)]
+        if let Some(origin) = local
+            && reqwest::Url::parse(text).is_ok_and(|url| url.origin() == origin)
+        {
+            return Ok(text.to_owned());
+        }
         if super::is_file_url(text) {
             return Ok(text.to_owned());
         }
@@ -195,67 +206,157 @@ pub(super) async fn finish_upload(
     let url = read_link(response, service).await?;
     let file = complete?;
     let mut uploaded = Uploaded::link(url);
-    if verify {
-        let domain = if service == "Catbox" { "files.catbox.moe" } else { "litter.catbox.moe" };
-        if !uploaded.url.starts_with(&format!("https://{domain}/")) {
-            return Err(UploadError::temporary(Message::with(
-                "{} zwrócił link spoza domeny {}",
-                [service.to_owned().into(), domain.into()],
-            )));
+    let domain = if service == "Catbox" { "files.catbox.moe" } else { "litter.catbox.moe" };
+    if verify && !uploaded.url.starts_with(&format!("https://{domain}/")) {
+        return Err(UploadError::temporary(Message::with(
+            "{} zwrócił link spoza domeny {}",
+            [service.to_owned().into(), domain.into()],
+        )));
+    }
+    if verify || (cfg!(debug_assertions) && uploaded.url.starts_with("http://127.0.0.1:")) {
+        let check = Readback::from(file);
+        uploaded.verification = check.verify(http, &uploaded.url, service, &file.progress, &STORED_CHECKS).await?;
+        if uploaded.verification == Verification::Unverified {
+            uploaded.recheck = Some(check);
         }
-        uploaded.verification = ensure_stored_after(http, &uploaded.url, service, file, &STORED_CHECKS).await?;
     }
     Ok(uploaded)
 }
 
-async fn ensure_stored_after(
-    http: &reqwest::Client,
-    url: &str,
-    service: &str,
-    file: &Transferred,
-    delays: &[Duration],
-) -> Result<Verification, UploadError> {
-    let mut mismatch = None;
-    let expected = file.size;
-    for &delay in delays {
-        tokio::time::sleep(delay).await;
-        let request = http.get(url).header(reqwest::header::ACCEPT_ENCODING, "identity");
-        let Ok(Ok(response)) = timeout(Duration::from_secs(8), request.send()).await else { continue };
-        if response.status() == StatusCode::TOO_MANY_REQUESTS || response.status() == StatusCode::FORBIDDEN {
+/// Tylko w pamięci kolejki. Ponowna kontrola nie otwiera lokalnego pliku.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Readback {
+    size: u64,
+    sha256: Option<[u8; 32]>,
+}
+
+impl From<&Transferred> for Readback {
+    fn from(file: &Transferred) -> Self {
+        Self { size: file.size, sha256: file.sha256.map(|hash| hash.as_ref().try_into().expect("SHA-256")) }
+    }
+}
+
+impl Readback {
+    pub async fn repeat(
+        &self,
+        http: &reqwest::Client,
+        url: &str,
+        service: &str,
+        progress: &TransferProgress,
+    ) -> Verification {
+        self.verify(http, url, service, progress, &STORED_CHECKS).await.unwrap_or(Verification::Mismatch)
+    }
+
+    async fn verify(
+        &self,
+        http: &reqwest::Client,
+        url: &str,
+        service: &str,
+        progress: &TransferProgress,
+        delays: &[Duration],
+    ) -> Result<Verification, UploadError> {
+        let mut mismatch = None;
+        let mut probe = if self.sha256.is_some() { Probe::Get } else { Probe::Head };
+        for &delay in delays {
+            tokio::time::sleep(delay).await;
+            let (length, response) = match probe.fetch(http, url, progress).await {
+                ProbeResult::Retry => continue,
+                ProbeResult::Stop => break,
+                ProbeResult::Metadata(length, response) => (length, response),
+            };
+            if let Some(actual) = length
+                && actual != self.size
+            {
+                mismatch = Some(actual);
+                continue;
+            }
+            if let Some(hash) = self.sha256 {
+                return verify_content(response, self.size, progress, hash).await;
+            }
+            if length.is_some() {
+                return Ok(Verification::Size);
+            }
             break;
         }
-        if response.status() != StatusCode::OK
-            || response.headers().get(reqwest::header::CONTENT_ENCODING).is_some_and(|value| value != "identity")
-        {
-            continue;
+        if let Some(actual) = mismatch {
+            return Err(UploadError::fatal(Message::with(
+                "{}: niezgodny rozmiar pliku. Na serwerze: {} B, na dysku: {} B.",
+                [service.to_owned().into(), actual.to_string().into(), self.size.to_string().into()],
+            )));
         }
-        if let Some(actual) = response.content_length()
-            && actual != expected
-        {
-            mismatch = Some(actual);
-            continue;
-        }
-        if let Some(hash) = file.sha256 {
-            return verify_content(response, file, hash).await;
-        }
-        if response.content_length().is_some() {
-            return Ok(Verification::Size);
-        }
-        break;
+        Ok(Verification::Unverified)
     }
-    if let Some(actual) = mismatch {
-        return Err(UploadError::fatal(Message::with(
-            "{}: niezgodny rozmiar pliku. Na serwerze: {} B, na dysku: {} B.",
-            [service.to_owned().into(), actual.to_string().into(), expected.to_string().into()],
-        )));
+}
+
+enum Probe {
+    Head,
+    Range,
+    Get,
+}
+
+enum ProbeResult {
+    Metadata(Option<u64>, Response),
+    Retry,
+    Stop,
+}
+
+impl Probe {
+    async fn fetch(&mut self, http: &reqwest::Client, url: &str, progress: &TransferProgress) -> ProbeResult {
+        loop {
+            let request = match self {
+                Self::Head => http.head(url),
+                Self::Range => http.get(url).header(header::RANGE, "bytes=0-0"),
+                Self::Get => http.get(url),
+            }
+            .header(header::ACCEPT_ENCODING, "identity");
+            let Ok(Ok(response)) = timeout(Duration::from_secs(8), request.send()).await else {
+                return ProbeResult::Retry;
+            };
+            let status = response.status();
+            if super::verification_limited(&response, progress)
+                || status == StatusCode::FORBIDDEN
+                || (!status.is_success() && retry_after(&response).is_some())
+            {
+                return ProbeResult::Stop;
+            }
+            let headers = response.headers();
+            if status.is_success() && headers.get(header::CONTENT_ENCODING).is_some_and(|v| v != "identity") {
+                return ProbeResult::Retry;
+            }
+            // Przy HEAD rozmiar ciała odpowiedzi wynosi zero niezależnie od rozmiaru pliku.
+            let length = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
+            match (&*self, status) {
+                (Self::Head, StatusCode::METHOD_NOT_ALLOWED | StatusCode::NOT_IMPLEMENTED) => *self = Self::Range,
+                (Self::Head, StatusCode::OK) if length.is_none() => *self = Self::Range,
+                (Self::Range, StatusCode::PARTIAL_CONTENT) => {
+                    let total = headers
+                        .get(header::CONTENT_RANGE)
+                        .and_then(|v| v.to_str().ok()?.strip_prefix("bytes 0-0/")?.parse::<u64>().ok());
+                    if total.is_some_and(|n| n > 0) && length.is_none_or(|n| n == 1) {
+                        return ProbeResult::Metadata(total, response);
+                    }
+                    *self = Self::Get;
+                }
+                (
+                    Self::Range,
+                    StatusCode::RANGE_NOT_SATISFIABLE
+                    | StatusCode::BAD_REQUEST
+                    | StatusCode::NOT_IMPLEMENTED
+                    | StatusCode::METHOD_NOT_ALLOWED,
+                ) => *self = Self::Get,
+                (Self::Range, StatusCode::OK) if length.is_none() => *self = Self::Get,
+                (_, StatusCode::OK) => return ProbeResult::Metadata(length, response),
+                _ => return ProbeResult::Retry,
+            }
+        }
     }
-    Ok(Verification::Unverified)
 }
 
 async fn verify_content(
-    mut response: reqwest::Response,
-    file: &Transferred,
-    hash: digest::Digest,
+    mut response: Response,
+    size: u64,
+    progress: &TransferProgress,
+    hash: [u8; 32],
 ) -> Result<Verification, UploadError> {
     let mut received = 0;
     let mut remote = digest::Context::new(&digest::SHA256);
@@ -263,18 +364,18 @@ async fn verify_content(
         match timeout(Duration::from_secs(45), response.chunk()).await {
             Ok(Ok(Some(bytes))) => {
                 received += bytes.len() as u64;
-                if received > file.size {
+                if received > size {
                     break;
                 }
                 remote.update(&bytes);
-                file.progress.read_back.store(received, Ordering::Relaxed);
+                progress.read_back.store(received, Ordering::Relaxed);
             }
             Ok(Ok(None)) => break,
             // Błąd pobierania nie dowodzi, że serwer źle zapisał plik.
             _ => return Ok(Verification::Unverified),
         }
     }
-    if received != file.size || remote.finish().as_ref() != hash.as_ref() {
+    if received != size || remote.finish().as_ref() != hash {
         return Err(UploadError::fatal("Pobrany plik różni się od wysłanego. Kontrola SHA-256 nie powiodła się."));
     }
     Ok(Verification::Sha256)
@@ -462,26 +563,80 @@ mod tests {
         let (mut source, check) = source("a", b"tresc").track(Checks::Size);
         while source.stream.try_next().await.unwrap().is_some() {}
         let file = check.completed().unwrap();
+        let readback = Readback::from(file);
 
         // Trzy razy pusty plik: błąd.
         let (base, _server) = serve(vec![("200 OK", "".into()), ("200 OK", "".into()), ("200 OK", "".into())]).await;
-        let error = ensure_stored_after(&client(), &format!("{base}/abc.txt"), "Catbox", file, &NOW).await.unwrap_err();
+        let error =
+            readback.verify(&client(), &format!("{base}/abc.txt"), "Catbox", &file.progress, &NOW).await.unwrap_err();
         assert!(!error.retryable(), "ta sama treść dostałaby ten sam, pusty link");
 
         let (base, _server) = serve(vec![("200 OK", "abc".into()), ("404 Not Found", "".into())]).await;
-        let error = ensure_stored_after(&client(), &base, "Litterbox", file, &NOW[..2]).await.unwrap_err();
+        let error = readback.verify(&client(), &base, "Litterbox", &file.progress, &NOW[..2]).await.unwrap_err();
         assert!(error.message.polish().contains("3 B"));
 
         // Najpierw pusty, potem z treścią: plik dotarł z opóźnieniem.
-        let (base, _server) = serve(vec![("200 OK", "".into()), ("200 OK", "tresc".into())]).await;
-        assert_eq!(ensure_stored_after(&client(), &base, "Catbox", file, &NOW).await.unwrap(), Verification::Size);
+        let (base, server) = serve(vec![("200 OK", "".into()), ("200 OK", "tresc".into())]).await;
+        assert_eq!(
+            readback.verify(&client(), &base, "Catbox", &file.progress, &NOW).await.unwrap(),
+            Verification::Size
+        );
+        assert!(server.await.unwrap().iter().all(|r| r.request_line.starts_with("head ")));
 
         // Brak informacji o rozmiarze nie jest potwierdzeniem.
         let (base, _server) = serve(vec![("404 Not Found", "".into())]).await;
         assert_eq!(
-            ensure_stored_after(&client(), &base, "Catbox", file, &NOW[..1]).await.unwrap(),
+            readback.verify(&client(), &base, "Catbox", &file.progress, &NOW[..1]).await.unwrap(),
             Verification::Unverified
         );
+    }
+
+    #[tokio::test]
+    async fn compressed_head_error_still_allows_a_range_check() {
+        let (base, server) = serve(vec![
+            ("405 Method Not Allowed\r\nContent-Encoding: gzip", String::new()),
+            ("206 Partial Content\r\nContent-Range: bytes 0-0/567", "a".into()),
+        ])
+        .await;
+        let check = Readback { size: 567, sha256: None };
+        let result = check.verify(&client(), &base, "Catbox", &TransferProgress::default(), &[Duration::ZERO]).await;
+        assert_eq!(result.unwrap(), Verification::Size);
+        assert!(server.await.unwrap()[1].headers.contains("range: bytes=0-0"));
+    }
+
+    #[tokio::test]
+    async fn size_fallback_reads_the_total_not_the_length_of_the_range() {
+        let probe = Readback { size: 567, sha256: None };
+        for (reply, fallback) in [
+            ("206 Partial Content\r\nContent-Range: bytes 0-0/567", false),
+            ("206 Partial Content\r\nContent-Range: bytes 0-0/*", true),
+            ("206 Partial Content\r\nContent-Range: bytes 1-1/567", true),
+        ] {
+            let mut replies = vec![("405 Method Not Allowed", String::new()), (reply, "a".into())];
+            if fallback {
+                replies.push(("200 OK", "a".repeat(567)));
+            }
+            let (base, server) = serve(replies).await;
+            let result =
+                probe.verify(&client(), &base, "Catbox", &TransferProgress::default(), &[Duration::ZERO]).await;
+            assert_eq!(result.unwrap(), Verification::Size);
+            let seen = server.await.unwrap();
+            assert!(seen[0].request_line.starts_with("head "));
+            assert!(seen[1].headers.contains("range: bytes=0-0"));
+            if let Some(full) = seen.get(2) {
+                assert!(!full.headers.contains("range:"));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn rate_limited_verification_does_not_retry_the_upload_or_fall_back_to_get() {
+        let (base, server) = serve(vec![("429 Too Many Requests\r\nRetry-After: 300", String::new())]).await;
+        let progress = TransferProgress::default();
+        let readback = Readback { size: 5, sha256: None };
+        assert_eq!(readback.repeat(&client(), &base, "Catbox", &progress).await, Verification::Unverified);
+        assert_eq!(progress.cooldown.get(), Some(&Duration::from_secs(300)));
+        assert!(server.await.unwrap()[0].request_line.starts_with("head "));
     }
 
     #[tokio::test]
@@ -493,10 +648,11 @@ mod tests {
         let file = check.completed().unwrap();
         let (base, server) = serve(vec![("200 OK", "tresc".into()), ("200 OK", "treSc".into())]).await;
         let now = &[Duration::ZERO];
-        let verified = ensure_stored_after(&client(), &base, "Catbox", file, now).await.unwrap();
+        let readback = Readback::from(file);
+        let verified = readback.verify(&client(), &base, "Catbox", &file.progress, now).await.unwrap();
         assert_eq!(verified, Verification::Sha256);
         assert_eq!(file.progress.read_back.load(Ordering::Relaxed), file.size);
-        let error = ensure_stored_after(&client(), &base, "Litterbox", file, now).await.unwrap_err();
+        let error = readback.verify(&client(), &base, "Litterbox", &file.progress, now).await.unwrap_err();
         assert!(!error.retryable() && error.message.polish().contains("SHA-256"));
         assert!(server.await.unwrap().iter().all(|request| request.request_line.starts_with("get ")));
     }

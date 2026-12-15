@@ -92,7 +92,9 @@ albo sumę kontrolną, program pokaże błąd i nie dopisze linku do historii.
 - **BuzzHeavier i Gofile:** program porównuje rozmiar, SHA-256 i MD5, o ile serwer zwróci te pola.
 - **Pixeldrain:** program sprawdza rozmiar i SHA-256. Jeśli w odpowiedzi na wysyłkę brakuje SHA-256,
   pyta dodatkowo o metadane pliku.
-- **Catbox i Litterbox:** domyślnie program porównuje rozmiar z nagłówkiem odpowiedzi pod linkiem.
+- **Catbox i Litterbox:** domyślnie program sprawdza rozmiar przez `HEAD`. Jeśli hosting nie obsługuje
+  tej metody, program prosi o pierwszy bajt i odczytuje pełny rozmiar z `Content-Range`. W razie
+  potrzeby sprawdza nagłówki zwykłego `GET`.
   Aby sprawdzić zawartość, wybierz **Ustawienia → Catbox lub Litterbox → Kontrola po wysłaniu →
   Pełna (SHA-256)**. Program pobierze cały plik strumieniowo i porówna SHA-256 bez zapisywania
   kopii na dysku. Włącz tę opcję osobno dla każdego hostingu. Dodatkowe pobieranie zużywa transfer.
@@ -102,6 +104,13 @@ zmiany zawartości przy tej samej liczbie bajtów. **Nie zweryfikowano** oznacza
 link, ale program nie uzyskał wyniku kontroli. Taki link możesz skopiować ręcznie. Starsze wpisy
 w historii nie mają oznaczenia.
 
+Przy niezweryfikowanym linku Catbox lub Litterbox wybierz w kolejce **Zweryfikuj ponownie**
+(w wąskim oknie: ikona tarczy). Program sprawdzi ten sam link metodą z chwili wysyłki i zaktualizuje
+istniejący wpis w historii. Nie wyśle pliku ponownie. Przy pełnej kontroli porówna pobrane dane
+z pierwotną sumą SHA-256, nawet jeśli plik na dysku się zmienił. Ta opcja jest dostępna do usunięcia
+wiersza z kolejki lub zamknięcia programu. Jeśli kontrola wykaże różnicę, **Kopiuj linki** pominie
+ten adres. Nadal możesz skopiować go bezpośrednio z wiersza.
+
 ![Ustawienia](docs/ustawienia.png)
 
 ## Przerwane wysyłki
@@ -109,7 +118,10 @@ w historii nie mają oznaczenia.
 Publiczna dokumentacja używanych metod wysyłania nie opisuje wznawiania od ostatniego bajtu.
 Po zerwaniu połączenia w trakcie przesyłania danych program ponawia wysyłkę **od początku**
 (łącznie do 4 prób). Może też ponowić żądanie, jeśli serwer jednoznacznie odmówił z powodu
-tymczasowego limitu, np. HTTP 429.
+tymczasowego limitu. Po HTTP 429 program wstrzymuje **nowe** wysyłki tylko na ten hosting na czas
+wskazany w `Retry-After`. Jeśli serwer nie poda czasu, program stosuje przerwę między próbami.
+Czekający plik nie zajmuje miejsca wśród aktywnych wysyłek. Limity ustawione przez użytkownika
+pozostają bez zmian.
 
 Jeśli po przekazaniu całego pliku klientowi HTTP odpowiedź zaginie lub serwer zwróci niejednoznaczny
 błąd, plik może już być na serwerze. Program nie wyśle wtedy automatycznie kolejnej kopii.

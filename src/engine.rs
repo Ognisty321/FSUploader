@@ -27,7 +27,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     hosts::{self, Config, Host, Retry, UploadError, UploadSource, Uploaded},
     i18n::Message,
-    integrity::TransferProgress,
+    integrity::{TransferProgress, Verification},
     scan::FileVersion,
 };
 
@@ -37,7 +37,6 @@ pub type JobId = u64;
 pub const MAX_ATTEMPTS: u32 = 4;
 /// Przerwy przed kolejnymi próbami (sekundy), jeśli serwer nie poda własnej.
 const BACKOFF: [u64; (MAX_ATTEMPTS - 1) as usize] = [2, 5, 15];
-const MAX_RETRY_DELAY: Duration = Duration::from_secs(120);
 
 /// Jak często interfejs dostaje postęp.
 const TICK: Duration = Duration::from_millis(200);
@@ -65,6 +64,7 @@ pub enum Command {
     /// Ponownie kolejkuje zadanie zakończone błędem lub anulowane — z aktualnymi
     /// ustawieniami hostingu (np. poprawionym kluczem).
     Retry(JobId, Arc<Config>),
+    Recheck(JobId),
     /// Usuwa zadania z silnika; trwające są przy tym przerywane.
     Forget(Vec<JobId>),
     SetParallel(usize),
@@ -124,7 +124,8 @@ where
         running: Vec::new(),
         slots: 0,
         per_host: HashMap::new(),
-        pacers: HashMap::new(),
+        host_delays: HashMap::new(),
+        waiting: HashMap::new(),
         throttle: Arc::new(Throttle::default()),
         parallel: parallel.max(1),
         next_run: 0,
@@ -143,12 +144,12 @@ enum Msg {
 
 enum Report {
     Started { attempt: u32, progress: Arc<TransferProgress> },
-    Waiting { next_attempt: u32, delay: Duration, reason: Message },
-    Finished(Outcome),
+    Finished { outcome: Outcome, cooldown: Option<Duration> },
 }
 
 enum Outcome {
     Done(Uploaded),
+    Retry { next_attempt: u32, delay: Duration, reason: Message },
     Uncertain(Message),
     Failed(Message),
     Cancelled,
@@ -160,24 +161,28 @@ struct Job {
     file_name: String,
     host: Arc<dyn Host>,
     config: Arc<Config>,
+    recheck: Option<Uploaded>,
     state: State,
 }
 
 enum State {
-    Queued,
+    Queued {
+        attempt: u32,
+    },
     Active(Active),
     /// Zakończone, anulowane albo z błędem — czeka na `Retry` lub `Forget`.
     Idle,
 }
 
-impl State {
+impl Job {
     fn cancel(&mut self) -> Option<Phase> {
-        match std::mem::replace(self, Self::Idle) {
-            Self::Idle => return None,
-            Self::Queued => {}
-            Self::Active(active) => {
+        match std::mem::replace(&mut self.state, State::Idle) {
+            State::Idle => return None,
+            State::Queued { .. } => {}
+            State::Active(active) => {
                 active.cancel.cancel();
-                if let Some(progress) = active.progress
+                if self.recheck.is_none()
+                    && let Some(progress) = active.progress
                     && progress.sent.load(Ordering::Acquire) == active.total
                 {
                     return Some(Phase::Uncertain {
@@ -186,7 +191,7 @@ impl State {
                 }
             }
         }
-        Some(Phase::Cancelled)
+        Some(self.recheck.clone().map_or(Phase::Cancelled, Phase::Done))
     }
 }
 
@@ -197,6 +202,24 @@ struct Active {
     progress: Option<Arc<TransferProgress>>,
     total: u64,
     meter: Meter,
+}
+
+// Nie dodajemy dowolnej wartości Retry-After do Instant: nagłówek może przekroczyć jego zakres.
+struct Delay {
+    since: Instant,
+    duration: Duration,
+}
+
+impl Delay {
+    fn remaining(&self, now: Instant) -> Duration {
+        self.duration.saturating_sub(now.duration_since(self.since))
+    }
+}
+
+struct Waiting {
+    delay: Delay,
+    reason: Message,
+    seconds: u64,
 }
 
 struct Engine<F> {
@@ -210,7 +233,8 @@ struct Engine<F> {
     /// Zajęte sloty: zadania tokio, które jeszcze nie zgłosiły końca.
     slots: usize,
     per_host: HashMap<&'static str, usize>,
-    pacers: HashMap<&'static str, Arc<Pacer>>,
+    host_delays: HashMap<&'static str, Delay>,
+    waiting: HashMap<JobId, Waiting>,
     throttle: Arc<Throttle>,
     parallel: usize,
     next_run: u64,
@@ -221,6 +245,7 @@ impl<F: Fn(Vec<Event>) + Send + 'static> Engine<F> {
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Msg>) {
         let mut ticker = tokio::time::interval(TICK);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let mut wake = None;
         loop {
             tokio::select! {
                 msg = rx.recv() => {
@@ -236,8 +261,9 @@ impl<F: Fn(Vec<Event>) + Send + 'static> Engine<F> {
                 }
                 // Bez aktywnych uploadów zegar stoi: bezczynna aplikacja nie budzi procesora.
                 _ = ticker.tick(), if !self.running.is_empty() => self.sample(),
+                _ = async { tokio::time::sleep_until(wake.unwrap()).await }, if wake.is_some() => {}
             }
-            self.pump();
+            wake = self.pump();
             if !self.out.is_empty() {
                 (self.sink)(std::mem::take(&mut self.out));
             }
@@ -250,7 +276,8 @@ impl<F: Fn(Vec<Event>) + Send + 'static> Engine<F> {
                 for job in jobs {
                     self.pending.push_back(job.id);
                     let NewJob { id, path, version, file_name, host, config } = job;
-                    self.jobs.insert(id, Job { path, version, file_name, host, config, state: State::Queued });
+                    let state = State::Queued { attempt: 1 };
+                    self.jobs.insert(id, Job { path, version, file_name, host, config, recheck: None, state });
                 }
             }
             Msg::Command(Command::Cancel(id)) => {
@@ -259,10 +286,11 @@ impl<F: Fn(Vec<Event>) + Send + 'static> Engine<F> {
                 }
             }
             Msg::Command(Command::CancelAll) => {
-                let ids: Vec<JobId> = self.pending.drain(..).chain(self.running.drain(..)).collect();
+                let ids =
+                    self.pending.drain(..).chain(self.running.drain(..)).chain(self.waiting.drain().map(|(id, _)| id));
                 for id in ids {
                     if let Some(job) = self.jobs.get_mut(&id)
-                        && let Some(phase) = job.state.cancel()
+                        && let Some(phase) = job.cancel()
                     {
                         self.out.push(Event::Phase(id, phase));
                     }
@@ -271,9 +299,20 @@ impl<F: Fn(Vec<Event>) + Send + 'static> Engine<F> {
             Msg::Command(Command::Retry(id, config)) => {
                 if let Some(job) = self.jobs.get_mut(&id)
                     && matches!(job.state, State::Idle)
+                    && job.recheck.is_none()
                 {
-                    job.state = State::Queued;
+                    job.state = State::Queued { attempt: 1 };
                     job.config = config;
+                    self.pending.push_back(id);
+                    self.out.push(Event::Phase(id, Phase::Queued));
+                }
+            }
+            Msg::Command(Command::Recheck(id)) => {
+                if let Some(job) = self.jobs.get_mut(&id)
+                    && matches!(job.state, State::Idle)
+                    && job.recheck.is_some()
+                {
+                    job.state = State::Queued { attempt: 1 };
                     self.pending.push_back(id);
                     self.out.push(Event::Phase(id, Phase::Queued));
                 }
@@ -293,20 +332,29 @@ impl<F: Fn(Vec<Event>) + Send + 'static> Engine<F> {
     fn stop(&mut self, id: JobId) -> Option<Phase> {
         let job = self.jobs.get_mut(&id)?;
         match &job.state {
-            State::Queued => self.pending.retain(|&other| other != id),
+            State::Queued { .. } => {
+                self.waiting.remove(&id);
+                self.pending.retain(|&other| other != id);
+            }
             State::Active(_) => self.running.retain(|&other| other != id),
             State::Idle => return None,
         }
-        job.state.cancel()
+        job.cancel()
     }
 
     fn task_report(&mut self, id: JobId, run: u64, host: &'static str, report: Report) {
         // Slot zwalnia się zawsze, gdy zadanie tokio faktycznie się skończyło —
         // także wtedy, gdy samo zadanie zostało już anulowane albo usunięte.
-        if matches!(report, Report::Finished(_)) {
+        if let Report::Finished { cooldown, .. } = &report {
             self.slots = self.slots.saturating_sub(1);
             if let Some(count) = self.per_host.get_mut(host) {
                 *count = count.saturating_sub(1);
+            }
+            let now = Instant::now();
+            if let Some(duration) = *cooldown
+                && self.host_delays.get(host).is_none_or(|delay| delay.remaining(now) < duration)
+            {
+                self.host_delays.insert(host, Delay { since: now, duration });
             }
         }
 
@@ -322,15 +370,20 @@ impl<F: Fn(Vec<Event>) + Send + 'static> Engine<F> {
                 active.meter.reset();
                 Phase::Uploading { attempt, total: active.total }
             }
-            Report::Waiting { next_attempt, delay, reason } => {
-                active.progress = None;
-                Phase::Waiting { next_attempt, seconds: delay.as_secs().max(1), reason }
-            }
-            Report::Finished(outcome) => {
+            Report::Finished { outcome, .. } => {
                 job.state = State::Idle;
                 self.running.retain(|&other| other != id);
                 match outcome {
-                    Outcome::Done(uploaded) => Phase::Done(uploaded),
+                    Outcome::Retry { next_attempt, delay, reason } => {
+                        job.state = State::Queued { attempt: next_attempt };
+                        let delay = Delay { since: Instant::now(), duration: delay };
+                        self.waiting.insert(id, Waiting { delay, reason, seconds: 0 });
+                        return;
+                    }
+                    Outcome::Done(uploaded) => {
+                        job.recheck = uploaded.recheck.as_ref().map(|_| uploaded.clone());
+                        Phase::Done(uploaded)
+                    }
                     Outcome::Uncertain(message) => Phase::Uncertain { message },
                     Outcome::Failed(message) => Phase::Failed { message },
                     Outcome::Cancelled => Phase::Cancelled,
@@ -341,7 +394,33 @@ impl<F: Fn(Vec<Event>) + Send + 'static> Engine<F> {
     }
 
     /// Uruchamia zadania z kolejki, dopóki pozwala limit użytkownika i limit hostingu.
-    fn pump(&mut self) {
+    fn pump(&mut self) -> Option<Instant> {
+        let now = Instant::now();
+        let mut wake = None;
+        let mut schedule = |delay: Duration| {
+            let at = now + delay.min(Duration::from_secs(1));
+            wake = Some(wake.map_or(at, |previous: Instant| previous.min(at)));
+        };
+        self.waiting.retain(|&id, wait| {
+            let Some(Job { host, state: State::Queued { attempt }, .. }) = self.jobs.get(&id) else {
+                return false;
+            };
+            let pause = self.host_delays.get(host.name()).map_or(Duration::ZERO, |d| d.remaining(now));
+            let remaining = wait.delay.remaining(now).max(pause);
+            if remaining.is_zero() {
+                self.pending.push_front(id);
+                self.out.push(Event::Phase(id, Phase::Queued));
+                return false;
+            }
+            schedule(remaining);
+            let seconds = remaining.as_secs().saturating_add(u64::from(remaining.subsec_nanos() > 0));
+            if wait.seconds != seconds {
+                wait.seconds = seconds;
+                let phase = Phase::Waiting { next_attempt: *attempt, seconds, reason: wait.reason.clone() };
+                self.out.push(Event::Phase(id, phase));
+            }
+            true
+        });
         let mut index = 0;
         while self.slots < self.parallel && index < self.pending.len() {
             let id = self.pending[index];
@@ -354,17 +433,29 @@ impl<F: Fn(Vec<Event>) + Send + 'static> Engine<F> {
                 index += 1; // ten hosting jest zajęty, ale kolejny plik może iść gdzie indziej
                 continue;
             }
+            if let Some(delay) = self.host_delays.get(job.host.name()) {
+                let remaining = delay.remaining(now);
+                if !remaining.is_zero() {
+                    schedule(remaining);
+                    index += 1;
+                    continue;
+                }
+            }
             self.pending.remove(index);
             self.start(id);
         }
+        wake
     }
 
     fn start(&mut self, id: JobId) {
         let Some(job) = self.jobs.get_mut(&id) else { return };
+        let State::Queued { attempt } = job.state else { return };
         let host = job.host.clone();
         let name = host.name();
-        let pacer =
-            self.pacers.entry(name).or_insert_with(|| Arc::new(Pacer::new(host.limits().min_request_interval))).clone();
+        let duration = host.limits().min_request_interval;
+        if !duration.is_zero() {
+            self.host_delays.insert(name, Delay { since: Instant::now(), duration });
+        }
 
         let run = self.next_run;
         self.next_run += 1;
@@ -388,13 +479,13 @@ impl<F: Fn(Vec<Event>) + Send + 'static> Engine<F> {
             file_name: job.file_name.clone(),
             host,
             config: job.config.clone(),
+            recheck: job.recheck.clone(),
             http: self.http.clone(),
-            pacer,
             throttle: self.throttle.clone(),
             cancel,
             tx: self.tx.clone(),
         };
-        tokio::spawn(task.run());
+        tokio::spawn(task.run(attempt));
     }
 
     fn sample(&mut self) {
@@ -426,8 +517,8 @@ struct Task {
     file_name: String,
     host: Arc<dyn Host>,
     config: Arc<Config>,
+    recheck: Option<Uploaded>,
     http: reqwest::Client,
-    pacer: Arc<Pacer>,
     throttle: Arc<Throttle>,
     cancel: CancellationToken,
     tx: mpsc::UnboundedSender<Msg>,
@@ -438,56 +529,58 @@ impl Task {
         let _ = self.tx.send(Msg::Task { id: self.id, run: self.run, host: self.host.name(), report });
     }
 
-    async fn run(self) {
-        let outcome = self.attempts().await;
-        self.report(Report::Finished(outcome));
+    async fn run(mut self, attempt: u32) {
+        let progress = Arc::new(TransferProgress::default());
+        let cancel = self.cancel.clone();
+        let result = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => None,
+            result = self.attempt(attempt, &progress) => Some(result),
+        };
+        let mut cooldown = progress.cooldown.get().copied();
+        let outcome = match result {
+            None => Outcome::Cancelled,
+            Some(Ok(uploaded)) => Outcome::Done(uploaded),
+            Some(Err(error)) => {
+                let fallback = BACKOFF[(attempt as usize - 1).min(BACKOFF.len() - 1)];
+                let delay = error.retry_after.unwrap_or(Duration::from_secs(fallback));
+                if error.retry == Retry::RateLimited {
+                    cooldown = Some(delay);
+                }
+                if error.retry == Retry::IfIncomplete && progress.sent.load(Ordering::Acquire) == self.version.size {
+                    Outcome::Uncertain(Message::with(
+                        "Brak potwierdzenia. Sprawdź hosting przed ponowieniem, żeby nie utworzyć drugiej kopii. ({})",
+                        [error.message],
+                    ))
+                } else if !error.retryable() || attempt >= MAX_ATTEMPTS {
+                    Outcome::Failed(error.message)
+                } else {
+                    Outcome::Retry { next_attempt: attempt + 1, delay, reason: error.message }
+                }
+            }
+        };
+        self.report(Report::Finished { outcome, cooldown });
     }
 
-    /// Próbuje do skutku: błędy przejściowe ponawia z rosnącą przerwą.
-    async fn attempts(&self) -> Outcome {
-        let mut attempt = 1;
-        loop {
-            // Klient HTTP może jeszcze zwalniać strumień poprzedniej próby.
-            let progress = Arc::new(TransferProgress::default());
-            let result = tokio::select! {
-                biased;
-                _ = self.cancel.cancelled() => return Outcome::Cancelled,
-                result = self.attempt(attempt, &progress) => result,
-            };
-            let error = match result {
-                Ok(uploaded) => return Outcome::Done(uploaded),
-                Err(error) => error,
-            };
-            if error.retry == Retry::IfIncomplete && progress.sent.load(Ordering::Acquire) == self.version.size {
-                return Outcome::Uncertain(Message::with(
-                    "Brak potwierdzenia. Sprawdź hosting przed ponowieniem, żeby nie utworzyć drugiej kopii. ({})",
-                    [error.message],
-                ));
+    async fn attempt(&mut self, attempt: u32, progress: &Arc<TransferProgress>) -> Result<Uploaded, UploadError> {
+        if let Some(mut uploaded) = self.recheck.take() {
+            self.report(Report::Started { attempt, progress: progress.clone() });
+            let check = uploaded.recheck.as_ref().expect("ponowna kontrola wymaga danych wysyłki");
+            let result = check.repeat(&self.http, &uploaded.url, self.host.name(), progress).await;
+            if result.confirmed() {
+                uploaded.recheck = None;
             }
-            if !error.retryable() || attempt >= MAX_ATTEMPTS {
-                return Outcome::Failed(error.message);
+            if result != Verification::Unverified {
+                uploaded.verification = result;
             }
-
-            let fallback = Duration::from_secs(BACKOFF[(attempt - 1) as usize]);
-            let delay = error.retry_after.unwrap_or(fallback).min(MAX_RETRY_DELAY);
-            attempt += 1;
-            self.report(Report::Waiting { next_attempt: attempt, delay, reason: error.message });
-            tokio::select! {
-                biased;
-                _ = self.cancel.cancelled() => return Outcome::Cancelled,
-                _ = tokio::time::sleep(delay) => {}
-            }
+            return Ok(uploaded);
         }
-    }
-
-    async fn attempt(&self, attempt: u32, progress: &Arc<TransferProgress>) -> Result<Uploaded, UploadError> {
         // Kolejka odrzuca takie pliki już przy dodawaniu; to zabezpieczenie na wypadek,
         // gdyby plik trafił tu inną drogą. Serwer i tak by go odrzucił, a niektóre serwisy
         // po serii odmów blokują adres IP.
         if let Some(message) = hosts::refusal(&*self.host, &self.file_name) {
             return Err(UploadError::fatal(message));
         }
-        self.pacer.turn().await;
 
         let mut options = tokio::fs::OpenOptions::new();
         options.read(true);
@@ -586,28 +679,6 @@ async fn stalled(progress: &TransferProgress, total: u64) {
         if since.elapsed() >= limit {
             return;
         }
-    }
-}
-
-/// Pilnuje minimalnego odstępu między żądaniami do jednego hostingu.
-struct Pacer {
-    interval: Duration,
-    next: tokio::sync::Mutex<Instant>,
-}
-
-impl Pacer {
-    fn new(interval: Duration) -> Self {
-        Self { interval, next: tokio::sync::Mutex::new(Instant::now()) }
-    }
-
-    async fn turn(&self) {
-        if self.interval.is_zero() {
-            return;
-        }
-        // Blokada trzymana przez czas czekania ustawia chętnych w kolejce.
-        let mut next = self.next.lock().await;
-        tokio::time::sleep_until(*next).await;
-        *next = Instant::now() + self.interval;
     }
 }
 

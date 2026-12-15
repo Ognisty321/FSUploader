@@ -69,6 +69,7 @@ struct Row {
     speed: f64,
     eta: Option<u64>,
     phase: Phase,
+    history_id: Option<i32>,
     /// Czy silnik zna to zadanie (pliki odrzucone przed startem do niego nie trafiają).
     in_engine: bool,
     /// Odrzucony, bo hosting wymaga klucza, którego jeszcze nie ma — „Ponów” po jego dodaniu.
@@ -92,6 +93,10 @@ impl Row {
         }
     }
 
+    fn mismatch(&self) -> bool {
+        matches!(&self.phase, Phase::Done(uploaded) if uploaded.verification == Verification::Mismatch)
+    }
+
     fn item(&self, lang: Language) -> QueueItem {
         // Liczby idą do osobnych pól: okno ustawia je w kolumnach, wyrównane do prawej.
         let total_size = SharedString::from(lang.bytes(self.version.size));
@@ -99,10 +104,16 @@ impl Row {
         let (mut speed, mut eta) = (String::new(), String::new());
         let mut url = "";
         let (state, detail, trailing, progress) = match &self.phase {
+            Phase::Queued if self.history_id.is_some() => {
+                (ItemState::Queued, lang.tr("Weryfikacja w kolejce").into(), String::new(), 0.0)
+            }
             Phase::Queued => (ItemState::Queued, lang.tr("W kolejce").to_owned(), String::new(), 0.0),
             Phase::Uploading { total, .. } if self.read_back > 0 => {
                 let percent = self.read_back.saturating_mul(100) / (*total).max(1);
                 (ItemState::Finishing, lang.tr("Sprawdzam SHA-256").into(), format!("{percent}%"), 1.0)
+            }
+            Phase::Uploading { .. } if self.history_id.is_some() => {
+                (ItemState::Finishing, lang.tr("Sprawdzam…").into(), String::new(), 1.0)
             }
             Phase::Uploading { total, .. } if self.sent >= *total => {
                 (ItemState::Finishing, lang.tr("Czekam na potwierdzenie…").to_owned(), "100%".into(), 1.0)
@@ -131,10 +142,10 @@ impl Row {
             }
             Phase::Done(uploaded) => {
                 url = &uploaded.url;
-                let state = if uploaded.verification == Verification::Unverified {
-                    ItemState::Unverified
-                } else {
-                    ItemState::Done
+                let state = match uploaded.verification {
+                    Verification::Mismatch => ItemState::Mismatch,
+                    Verification::Unverified => ItemState::Unverified,
+                    _ => ItemState::Done,
                 };
                 (state, format!("{} · {url}", lang.tr(uploaded.verification.label())), String::new(), 1.0)
             }
@@ -156,6 +167,7 @@ impl Row {
             progress,
             state,
             can_retry: self.in_engine || self.needs_key,
+            can_recheck: matches!(&self.phase, Phase::Done(uploaded) if uploaded.recheck.is_some()),
         }
     }
 }
@@ -183,14 +195,14 @@ impl HistoryFilter {
     }
 }
 
+fn copyable_history(items: &VecModel<HistoryItem>) -> impl Iterator<Item = HistoryItem> + '_ {
+    let selected = items.iter().any(|item| item.selected);
+    items.iter().filter(move |item| !item.mismatch && (!selected || item.selected))
+}
+
 /// Kopiujemy widoczne wpisy w kolejności listy, a nie w kolejności zaznaczania.
 fn history_links(items: &VecModel<HistoryItem>) -> Vec<(String, String)> {
-    let selected = items.iter().any(|item| item.selected);
-    items
-        .iter()
-        .filter(|item| !selected || item.selected)
-        .map(|item| (item.name.to_string(), item.url.to_string()))
-        .collect()
+    copyable_history(items).map(|item| (item.name.to_string(), item.url.to_string())).collect()
 }
 
 pub struct App {
@@ -370,6 +382,7 @@ impl App {
         ui.on_select_host(|index, only| with_app(|app| app.select_host(index as usize, only)));
         ui.on_cancel(|id| with_app(|app| app.engine.send(Command::Cancel(id as JobId))));
         ui.on_retry(|id| with_app(|app| app.retry(id as JobId)));
+        ui.on_recheck(|id| with_app(|app| app.engine.send(Command::Recheck(id as JobId))));
         ui.on_remove(|id| with_app(|app| app.remove(id as JobId)));
         ui.on_cancel_all(|| with_app(|app| app.engine.send(Command::CancelAll)));
         ui.on_clear_finished(|| with_app(App::clear_finished));
@@ -617,18 +630,32 @@ impl App {
         row.read_back = 0;
         row.speed = 0.0;
         row.eta = None;
-        match &phase {
-            Phase::Uploading { total, .. } => debug_assert_eq!(*total, row.version.size),
-            Phase::Done(uploaded) => {
+        match (&phase, row.history_id) {
+            (Phase::Uploading { total, .. }, _) => debug_assert_eq!(*total, row.version.size),
+            (Phase::Done(uploaded), Some(entry_id)) => {
+                row.sent = row.version.size;
+                let result = uploaded.verification;
+                let changed = self.history.borrow_mut().set_verification(entry_id, result);
+                if changed {
+                    self.update_history_row(entry_id, |item| {
+                        item.verification = self.language().tr(result.label()).into();
+                        item.unverified = !result.confirmed();
+                        item.mismatch = result == Verification::Mismatch;
+                    });
+                    self.refresh_history_summary();
+                }
+            }
+            (Phase::Done(uploaded), None) => {
                 row.sent = row.version.size;
                 let mut history = self.history.borrow_mut();
                 let entry = history.push(row.name.clone(), row.version.size, uploaded, row.host.name());
+                row.history_id = Some(entry.id);
                 if self.history_filter.borrow().matches(entry) {
                     self.history_model.insert(0, self.history_item(entry));
                 }
                 drop(history);
                 self.refresh_history_summary();
-                if uploaded.verification != Verification::Unverified {
+                if uploaded.verification.confirmed() {
                     self.batch.borrow_mut().push(id);
                 }
             }
@@ -732,8 +759,11 @@ impl App {
 
     fn copy_all(&self) {
         let rows = self.rows.borrow();
-        let links: Vec<(String, String)> =
-            rows.iter().filter_map(|row| Some((row.name.clone(), row.link()?.to_owned()))).collect();
+        let links: Vec<(String, String)> = rows
+            .iter()
+            .filter(|row| !row.mismatch())
+            .filter_map(|row| Some((row.name.clone(), row.link()?.to_owned())))
+            .collect();
         drop(rows);
         self.copy(&links);
     }
@@ -800,6 +830,12 @@ impl App {
         let (mut done, mut failed, mut skipped, mut pending) = (0usize, 0usize, 0usize, 0usize);
         let (mut bytes_total, mut bytes_sent, mut speed) = (0u64, 0u64, 0f64);
         for row in rows.iter() {
+            if row.history_id.is_some() && row.is_pending() {
+                pending += 1;
+                bytes_total += row.version.size;
+                bytes_sent += row.version.size;
+                continue;
+            }
             match &row.phase {
                 Phase::Queued | Phase::Waiting { .. } => {
                     pending += 1;
@@ -811,6 +847,7 @@ impl App {
                     bytes_sent += row.sent.min(row.version.size);
                     speed += row.speed;
                 }
+                Phase::Done(_) if row.mismatch() => failed += 1,
                 Phase::Done(_) => {
                     done += 1;
                     bytes_total += row.version.size;
@@ -1154,7 +1191,8 @@ impl App {
             when: lang.when(entry.time).into(),
             url: entry.url.as_str().into(),
             verification: lang.tr(entry.verification.map_or("", Verification::label)).into(),
-            unverified: entry.verification == Some(Verification::Unverified),
+            unverified: entry.verification.is_some_and(|result| !result.confirmed()),
+            mismatch: entry.verification == Some(Verification::Mismatch),
             can_delete,
             deleting: self.deleting.borrow().contains(&entry.id),
         }
@@ -1178,7 +1216,6 @@ impl App {
         drop(filter);
         drop(history);
         self.history_model.set_vec(items);
-        self.refresh_selected_count();
         self.refresh_history_summary();
     }
 
@@ -1207,6 +1244,7 @@ impl App {
     fn refresh_selected_count(&self) {
         if let Some(ui) = self.ui() {
             ui.set_selected_count(self.history_model.iter().filter(|item| item.selected).count() as i32);
+            ui.set_copyable_history_count(copyable_history(&self.history_model).count() as i32);
         }
     }
 
@@ -1217,6 +1255,7 @@ impl App {
         let filter = self.history_filter.borrow();
         let bytes: u64 = history.entries().iter().filter(|entry| filter.matches(entry)).map(|entry| entry.size).sum();
         let shown = self.history_model.row_count();
+        self.refresh_selected_count();
         let lang = self.language();
         let summary = if shown != count {
             lang.format("{} z {}", &[&shown, &count])
@@ -1231,7 +1270,6 @@ impl App {
         self.history.borrow_mut().remove(id);
         if let Some(index) = self.history_model.iter().position(|item| item.id == id) {
             self.history_model.remove(index);
-            self.refresh_selected_count();
         }
         self.refresh_history_summary();
     }
@@ -1330,6 +1368,16 @@ mod tests {
     }
 
     #[test]
+    fn bulk_copy_excludes_mismatches_even_after_select_all() {
+        let bad = HistoryItem { selected: true, mismatch: true, url: "bad".into(), ..Default::default() };
+        let good = HistoryItem { selected: true, url: "good".into(), ..Default::default() };
+        let items = VecModel::from(vec![bad.clone(), good.clone()]);
+        assert_eq!(history_links(&items), [(String::new(), "good".into())]);
+        items.set_vec(vec![bad, HistoryItem { selected: false, ..good }]);
+        assert!(history_links(&items).is_empty());
+    }
+
+    #[test]
     fn copying_history_respects_selection_and_list_order() {
         let row = |name: &str, selected| HistoryItem {
             name: name.into(),
@@ -1342,7 +1390,7 @@ mod tests {
             history_links(&items),
             [("z".into(), "https://example.test/z".into()), ("a".into(), "https://example.test/a".into())]
         );
-        items.set_vec(vec![row("b", false), row("a", false)]);
+        items.set_vec(vec![row("b", false), row("a", false), HistoryItem { mismatch: true, ..row("x", false) }]);
         assert_eq!(history_links(&items).len(), 2);
     }
 }

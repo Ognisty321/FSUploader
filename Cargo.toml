@@ -1,6 +1,6 @@
 [package]
 name = "fsuploader"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Szybki, lekki uploader plików na hostingi"
 build = "build.rs"
