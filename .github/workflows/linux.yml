@@ -1,0 +1,80 @@
+name: Linux x86-64
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  RUSTUP_TOOLCHAIN: 1.99.0
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Rust and the virtual desktop
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          sudo apt-get update -qq
+          sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev libwayland-dev libxkbcommon-x11-0 xvfb xauth fonts-dejavu-core
+      - name: Test the engine and send one file to two loopback servers
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+        run: |
+          cargo test --locked --config 'profile.dev.package."*".opt-level=0'
+          cargo build --locked --config 'profile.dev.package."*".opt-level=0'
+          xvfb-run -a dbus-run-session -- python3 .github/linux-smoke.py target/debug/fsuploader --mock-upload
+
+  package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build with the Ubuntu 22.04 glibc baseline
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          sudo apt-get update -qq
+          sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev libwayland-dev libxkbcommon-x11-0 xvfb xauth xdotool fonts-dejavu-core
+          export RUSTFLAGS="--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$GITHUB_WORKSPACE=/fsuploader"
+          cargo build --locked --release
+      - name: Package and launch the extracted archive
+        run: |
+          bash .github/package-linux.sh target/release/fsuploader target/dist
+          tar -xzf target/dist/FSUploader-Linux-x86_64.tar.gz -C "$RUNNER_TEMP"
+          cmp target/release/fsuploader "$RUNNER_TEMP/fsuploader"
+          xvfb-run -a dbus-run-session -- python3 .github/linux-smoke.py "$RUNNER_TEMP/fsuploader"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x86_64
+          path: target/dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  install:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-x86_64
+          path: target/dist
+      - name: Install the Debian package and interact with its window
+        run: |
+          (cd target/dist && sha256sum -c SHA256SUMS-Linux.txt)
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ./target/dist/FSUploader-Linux-amd64.deb xvfb xauth xdotool fonts-dejavu-core desktop-file-utils
+          desktop-file-validate /usr/share/applications/fsuploader.desktop
+          tar -xOf target/dist/FSUploader-Linux-x86_64.tar.gz fsuploader | cmp /usr/bin/fsuploader -
+          xvfb-run -a dbus-run-session -- python3 .github/linux-smoke.py /usr/bin/fsuploader

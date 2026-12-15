@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FSUploader
+Comment=Upload files to one or more file hosts
+Comment[pl]=Wysyłaj pliki na jeden lub kilka hostingów
+Exec=fsuploader %F
+Icon=fsuploader
+Terminal=false
+Categories=Network;FileTransfer;
