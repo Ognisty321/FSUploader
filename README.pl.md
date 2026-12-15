@@ -1,6 +1,6 @@
 # FSUploader
 
-[English overview](README.md) · [Pobierz program na Windows x64](https://github.com/Ognisty321/FSUploader/releases/latest/download/FSUploader-Windows-x64.exe)
+[English overview](README.md) · [Windows x64](https://github.com/Ognisty321/FSUploader/releases/latest/download/FSUploader-Windows-x64.exe) · [Linux x64 (.deb)](https://github.com/Ognisty321/FSUploader/releases/latest/download/FSUploader-Linux-amd64.deb) · [Linux x64 (.tar.gz)](https://github.com/Ognisty321/FSUploader/releases/latest/download/FSUploader-Linux-x86_64.tar.gz)
 
 Lekki, natywny uploader plików na hostingi. Rust + tokio + reqwest, interfejs w [Slint](https://slint.dev) —
 bez Electrona i bez webview. Jeden plik wykonywalny, Windows i Linux.
@@ -173,6 +173,25 @@ Pliki i foldery podane jako argumenty trafiają do kolejki. Jeśli program już 
 Na Windows można dodać program do menu **Wyślij do**: `Win+R` → `shell:sendto` → skrót do `fsuploader.exe`.
 Zaznaczone pliki trafią wtedy do kolejki jednym kliknięciem.
 
+## Instalacja na Linuksie
+
+Na Ubuntu i Debianie (x86-64, glibc 2.35 lub nowsza) pobierz pakiet `.deb` i w katalogu pobierania uruchom:
+
+```sh
+sudo apt install ./FSUploader-Linux-amd64.deb
+```
+
+APT pobierze brakujące biblioteki. Program znajdziesz w menu aplikacji pod nazwą **FSUploader**.
+Możesz też pobrać archiwum i uruchomić program bez instalowania pakietu:
+
+```sh
+tar -xzf FSUploader-Linux-x86_64.tar.gz
+./fsuploader
+```
+
+Do sprawdzenia pobranego pliku zapisz obok niego `SHA256SUMS-Linux.txt` z [tego samego wydania](https://github.com/Ognisty321/FSUploader/releases/latest)
+i uruchom `sha256sum --ignore-missing -c SHA256SUMS-Linux.txt`.
+
 ## Budowanie
 
 Wymagany Rust **1.95 lub nowszy** ([rustup.rs](https://rustup.rs)).
@@ -199,25 +218,25 @@ systemie bez dodatkowych bibliotek.
 Debian / Ubuntu:
 
 ```
-sudo apt install build-essential pkg-config libfontconfig1-dev
+sudo apt install build-essential pkg-config libfontconfig1-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0
 ```
 
 Fedora:
 
 ```
-sudo dnf install gcc pkg-config fontconfig-devel
+sudo dnf install gcc pkg-config fontconfig-devel wayland-devel libxkbcommon-devel libxkbcommon-x11
 ```
 
-Do działania program potrzebuje tego, co ma każdy pulpit: X11 lub Wayland, `libxkbcommon`, `fontconfig`
-oraz `xdg-desktop-portal` (systemowe okno wyboru plików).
-
-> Wersja linuksowa nie była budowana na maszynie, na której powstał ten kod (Windows).
-> Lista pakietów wynika z dokumentacji użytych bibliotek. Jeśli linker zgłosi brak biblioteki,
-> doinstaluj jej pakiet `-dev`.
+Program korzysta z X11 lub Waylanda, `libxkbcommon` i `fontconfig`. Do systemowego okna wyboru plików
+potrzebny jest `xdg-desktop-portal` z modułem dla danego środowiska graficznego.
+Przy uruchamianiu przez X11 lub XWayland wymagana jest także biblioteka `libxkbcommon-x11.so.0`
+(na Ubuntu i Debianie pakiet `libxkbcommon-x11-0`).
 
 Upuszczanie plików z menedżera plików działa na Linuksie przez X11, bo użyta wersja biblioteki okien (winit 0.30)
 nie obsługuje go jeszcze na Waylandzie. Dlatego program, jeśli może, uruchamia się przez XWayland.
-Ustaw `FSUPLOADER_WAYLAND=1`, żeby wymusić natywny Wayland (wtedy pliki dodasz przyciskiem albo wkleisz).
+Na zwykłym pulpicie Wayland ustaw `FSUPLOADER_WAYLAND=1`, żeby pominąć preferencję X11
+(wtedy pliki dodasz przyciskiem albo wkleisz). W WSL biblioteka Slint wymusza X11 niezależnie
+od tej zmiennej. W WSLg pozostaw ustawione `DISPLAY`.
 
 ## Dane i ustawienia
 

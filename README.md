@@ -6,13 +6,19 @@
 
 Drop a file once, upload it to several hosts, and copy all the links in one click.
 
-[**Download for Windows x64**](https://github.com/Ognisty321/FSUploader/releases/latest/download/FSUploader-Windows-x64.exe) · [Releases](https://github.com/Ognisty321/FSUploader/releases) · [Polski](README.pl.md)
+[**Windows x64**](https://github.com/Ognisty321/FSUploader/releases/latest/download/FSUploader-Windows-x64.exe) · **Linux x64:** [**.deb**](https://github.com/Ognisty321/FSUploader/releases/latest/download/FSUploader-Linux-amd64.deb) / [**.tar.gz**](https://github.com/Ognisty321/FSUploader/releases/latest/download/FSUploader-Linux-x86_64.tar.gz)
+
+[Releases & checksums](https://github.com/Ognisty321/FSUploader/releases) · [Polski](README.pl.md)
 
 </div>
 
 ![Dark theme: three files queued for Catbox and Litterbox, with separate progress and speed for each upload](docs/queue-en.png)
 
-Run the `.exe` without installing anything. Choose one or more hosts under **Upload to**, then drop files or folders into the window. To paste a screenshot, press <kbd>Ctrl</kbd> + <kbd>V</kbd>.
+- **Windows:** Run the `.exe` directly.
+- **Ubuntu / Debian:** From your downloads folder, run `sudo apt install ./FSUploader-Linux-amd64.deb`.
+- **Other Linux desktops** (x86-64, glibc 2.35+): Extract the archive and run `./fsuploader`. X11 and XWayland require `libxkbcommon-x11`.
+
+Choose one or more hosts under **Upload to**, then drop files or folders into the window. To paste a screenshot, press <kbd>Ctrl</kbd> + <kbd>V</kbd>.
 
 ## Supported hosts
 
